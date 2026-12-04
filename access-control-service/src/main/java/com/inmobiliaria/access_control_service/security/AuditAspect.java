@@ -1,10 +1,9 @@
 package com.inmobiliaria.access_control_service.security;
 
 import com.inmobiliaria.access_control_service.domain.AuditLog;
-import com.inmobiliaria.access_control_service.dto.request.CreateRoleRequest;
 import com.inmobiliaria.access_control_service.dto.request.RoleMatrixBatchUpdateRequest;
 import com.inmobiliaria.access_control_service.dto.response.RoleResponse;
-import com.inmobiliaria.access_control_service.service.AuditService;
+import com.inmobiliaria.access_control_service.repository.AuditLogRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -12,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
-import org.aspectj.lang.annotation.AfterThrowing;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,20 +24,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Slf4j
 public class AuditAspect {
 
-  private final AuditService auditService;
+  private final AuditLogRepository auditLogRepository;
 
   @AfterReturning(pointcut = "@annotation(auditable)", returning = "result")
-  public void auditSuccess(JoinPoint joinPoint, Auditable auditable, Object result) {
-    recordAudit(joinPoint, auditable, result, "SUCCESS", null);
-  }
-
-  @AfterThrowing(pointcut = "@annotation(auditable)", throwing = "ex")
-  public void auditFailure(JoinPoint joinPoint, Auditable auditable, Throwable ex) {
-    recordAudit(joinPoint, auditable, null, "FAILURE", ex);
-  }
-
-  private void recordAudit(
-      JoinPoint joinPoint, Auditable auditable, Object result, String status, Throwable error) {
+  public void auditAction(JoinPoint joinPoint, Auditable auditable, Object result) {
     try {
       Authentication auth = SecurityContextHolder.getContext().getAuthentication();
       String performedById =
@@ -63,8 +51,6 @@ public class AuditAspect {
         Object firstArg = joinPoint.getArgs()[0];
         if (firstArg instanceof String idStr) {
           roleId = idStr;
-        } else if (firstArg instanceof CreateRoleRequest createReq) {
-          roleCode = createReq.code() != null ? createReq.code().trim().toUpperCase() : "N/A";
         } else if (firstArg instanceof RoleMatrixBatchUpdateRequest batchReq) {
           roleId =
               batchReq.updates().stream()
@@ -75,7 +61,7 @@ public class AuditAspect {
       }
 
       String ipAddress = getClientIp();
-      String details = buildDetails(joinPoint, auditable, result, error);
+      String details = buildDetails(joinPoint, auditable, result);
 
       AuditLog auditLog =
           AuditLog.builder()
@@ -88,20 +74,17 @@ public class AuditAspect {
               .timestamp(Instant.now())
               .details(details)
               .ipAddress(ipAddress)
-              .status(status)
               .build();
 
-      auditService.record(auditLog);
-      log.debug(
-          "Audit logged [{}] for action: {} by {}", status, auditable.action(), performedByEmail);
+      auditLogRepository.save(auditLog);
+      log.debug("Audit logged for action: {} by {}", auditable.action(), performedByEmail);
 
     } catch (Exception e) {
       log.error("Failed to generate audit log: {}", e.getMessage(), e);
     }
   }
 
-  private String buildDetails(
-      JoinPoint joinPoint, Auditable auditable, Object result, Throwable error) {
+  private String buildDetails(JoinPoint joinPoint, Auditable auditable, Object result) {
     StringBuilder details = new StringBuilder();
     details.append(auditable.description());
 
@@ -124,17 +107,6 @@ public class AuditAspect {
         details.append(". ");
       }
       details.append("Roles actualizados en matriz: ").append(batchReq.updates().size());
-    }
-
-    if (error != null) {
-      if (!details.isEmpty() && !details.toString().endsWith(".")) {
-        details.append(". ");
-      }
-      details
-          .append("ERROR (")
-          .append(error.getClass().getSimpleName())
-          .append("): ")
-          .append(error.getMessage());
     }
 
     return details.toString();

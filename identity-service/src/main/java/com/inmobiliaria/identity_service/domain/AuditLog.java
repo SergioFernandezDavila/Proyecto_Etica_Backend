@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class AuditLog {
   @Id private String id;
   private String action; // "USER_CREATE", "USER_DEACTIVATE", "USER_REACTIVATE", "USER_DELETE",
-  // "USER_ROLE_ASSIGN", "USER_LOGIN", etc.
+  // "USER_ROLE_ASSIGN"
   private String userId; // ID del usuario afectado
   private String userEmail; // Email del usuario afectado
   private String performedBy; // ID del admin/agente que realizó la acción
@@ -26,7 +26,4 @@ public class AuditLog {
   private String details;
   private String ipAddress; // Opcional: para auditoría más completa
   private String status; // "SUCCESS" / "FAILURE"
-  private Long sequenceNumber;
-  private String previousHash;
-  private String hash;
 }

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.RequestInterceptor;
 import feign.codec.Decoder;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -13,14 +12,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Configuration
 public class FeignConfig {
 
-  @Value("${app.internal.token:inmob-internal-secret-token-2026-change-in-prod}")
-  private String internalToken;
-
   @Bean
   public RequestInterceptor requestInterceptor() {
     return requestTemplate -> {
       requestTemplate.header("X-Service-Name", "user-service");
-      requestTemplate.header("X-Internal-Token", internalToken);
 
       ServletRequestAttributes attributes =
           (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
