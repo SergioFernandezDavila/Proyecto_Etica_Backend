@@ -41,11 +41,6 @@ public class ReCaptchaService {
       return;
     }
 
-    if ("dev-bypass".equals(token)) {
-      log.warn("reCAPTCHA verification skipped for dev-bypass token.");
-      return;
-    }
-
     if (token == null || token.isBlank()) {
       log.warn("reCAPTCHA token is missing or blank.");
       throw new UnauthorizedException("reCAPTCHA token is required");

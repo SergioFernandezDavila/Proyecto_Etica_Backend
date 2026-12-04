@@ -29,7 +29,7 @@ public class UserController {
   private final ResponseFactory responseFactory;
 
   @PostMapping
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<UserResponse>> create(
       @Valid @RequestBody CreateUserRequest request) {
     UserResponse response = userService.create(request);
@@ -38,7 +38,7 @@ public class UserController {
   }
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<List<UserResponse>>> findAll(
       @RequestParam(required = false) com.inmobiliaria.identity_service.domain.UserStatus status,
       @RequestParam(required = false) String query,
@@ -50,14 +50,14 @@ public class UserController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<UserResponse>> findById(@PathVariable String id) {
     UserResponse response = userService.findById(id);
     return ResponseEntity.ok(responseFactory.success("User retrieved successfully", response));
   }
 
   @PutMapping("/{id}/role")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> assignRole(
       @PathVariable String id, @Valid @RequestBody AssignRoleRequest request) {
     UserResponse response = userService.assignRole(id, request);
@@ -65,7 +65,7 @@ public class UserController {
   }
 
   @PutMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> update(
       @PathVariable String id, @Valid @RequestBody UpdateUserRequest request) {
     UserResponse response = userService.update(id, request);
@@ -73,21 +73,21 @@ public class UserController {
   }
 
   @PutMapping("/{id}/deactivate")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> deactivate(@PathVariable String id) {
     UserResponse response = userService.deactivate(id);
     return ResponseEntity.ok(responseFactory.success("User deactivated successfully", response));
   }
 
   @PutMapping("/{id}/reactivate")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> reactivate(@PathVariable String id) {
     UserResponse response = userService.reactivate(id);
     return ResponseEntity.ok(responseFactory.success("User reactivated successfully", response));
   }
 
   @PutMapping("/{id}/block")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> blockUser(
       @PathVariable String id,
       @RequestParam(required = false, defaultValue = "Bloqueado por administrador") String reason) {
@@ -96,14 +96,14 @@ public class UserController {
   }
 
   @PutMapping("/{id}/unblock")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> unblockUser(@PathVariable String id) {
     UserResponse response = userService.unblockUser(id);
     return ResponseEntity.ok(responseFactory.success("User unblocked successfully", response));
   }
 
   @PostMapping("/{id}/reset-password")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<Void>> adminResetPassword(@PathVariable String id) {
     userService.adminResetPassword(id);
     return ResponseEntity.ok(
@@ -111,7 +111,7 @@ public class UserController {
   }
 
   @PutMapping("/{id}/mfa")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> toggleMfa(
       @PathVariable String id, @RequestParam boolean enabled) {
     UserResponse response = userService.setMfaEnabled(id, enabled);
@@ -119,7 +119,7 @@ public class UserController {
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'delete')")
   public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
     userService.delete(id);
     return ResponseEntity.ok(responseFactory.deleted("User deleted successfully"));

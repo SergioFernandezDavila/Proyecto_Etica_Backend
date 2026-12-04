@@ -81,6 +81,7 @@ public class PermissionCatalogService {
       List<String> modules =
           List.of(
               "users",
+              "roles",
               "properties",
               "visits",
               "operations",

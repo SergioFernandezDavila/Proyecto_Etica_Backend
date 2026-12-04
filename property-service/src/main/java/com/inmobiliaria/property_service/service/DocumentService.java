@@ -125,10 +125,31 @@ public class DocumentService {
             .findById(request.getPropertyId())
             .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 
+    String expectedPrefix = "properties/" + request.getPropertyId() + "/";
+    if (request.getObjectKey() == null
+        || !request.getObjectKey().startsWith(expectedPrefix)
+        || request.getObjectKey().contains("..")) {
+      throw new ValidationException("Invalid object key for this property.");
+    }
+
     try {
       // Internal operation uses internal client
-      minioClient.statObject(
-          StatObjectArgs.builder().bucket(documentsBucket).object(request.getObjectKey()).build());
+      var stat =
+          minioClient.statObject(
+              StatObjectArgs.builder()
+                  .bucket(documentsBucket)
+                  .object(request.getObjectKey())
+                  .build());
+      if (stat.size() > MAX_FILE_SIZE) {
+        minioClient.removeObject(
+            io.minio.RemoveObjectArgs.builder()
+                .bucket(documentsBucket)
+                .object(request.getObjectKey())
+                .build());
+        throw new ValidationException("Uploaded file exceeds maximum allowed size.");
+      }
+    } catch (ValidationException e) {
+      throw e;
     } catch (Exception e) {
       throw new ValidationException("File upload not confirmed.");
     }
@@ -290,9 +311,12 @@ public class DocumentService {
   }
 
   private boolean isValidFileType(String mimeType, String fileName) {
-    if (mimeType != null && ALLOWED_MIME_TYPES.contains(mimeType.toLowerCase())) return true;
+    if (mimeType == null || fileName == null || !fileName.contains(".")) {
+      return false;
+    }
     String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
-    return Set.of("pdf", "doc", "docx").contains(ext);
+    return ALLOWED_MIME_TYPES.contains(mimeType.toLowerCase())
+        && Set.of("pdf", "doc", "docx").contains(ext);
   }
 
   private String buildDocumentObjectKey(String propertyId, String documentType, String fileName) {

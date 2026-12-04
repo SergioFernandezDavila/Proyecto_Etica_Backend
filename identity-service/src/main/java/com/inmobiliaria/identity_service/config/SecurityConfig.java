@@ -23,16 +23,16 @@ public class SecurityConfig {
     http.csrf(csrf -> csrf.disable())
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers("/auth/**")
+                auth.requestMatchers(
+                        "/auth/login",
+                        "/auth/refresh",
+                        "/auth/change-password",
+                        "/auth/2fa/verify-login")
+                    .permitAll()
+                    .requestMatchers("/actuator/health")
                     .permitAll()
                     .requestMatchers("/users/admins")
                     .permitAll()
-                    .requestMatchers("/actuator/**")
-                    .permitAll()
-                    .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
-                    .permitAll()
-                    .requestMatchers("/users/**")
-                    .authenticated()
                     .anyRequest()
                     .authenticated())
         .addFilterBefore(userContextFilter, UsernamePasswordAuthenticationFilter.class);

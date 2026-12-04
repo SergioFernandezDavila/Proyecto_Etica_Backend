@@ -77,6 +77,7 @@ public class AuditAspect {
     String userId = (auth != null) ? auth.getName() : "SYSTEM_UNKNOWN";
     AuditLog log =
         AuditLog.builder()
+            .category("APPLICATION")
             .userId(userId)
             .action(action)
             .propertyId(propertyId)

@@ -31,7 +31,7 @@ public class ImageController {
 
   /** Step 1 (Enhanced): Get Presigned POST Policy for secure uploading */
   @PostMapping("/upload-policy")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<ImageUploadPolicyResponse>> generateUploadPolicy(
       @PathVariable String propertyId, @Valid @RequestBody GenerateImageUploadUrlRequest request) {
     request.setPropertyId(propertyId);
@@ -41,7 +41,7 @@ public class ImageController {
 
   /** Step 1 (Legacy): Get Presigned URL for uploading */
   @PostMapping("/upload-url")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<Map<String, String>>> generateUploadUrl(
       @PathVariable String propertyId, @Valid @RequestBody GenerateImageUploadUrlRequest request) {
     request.setPropertyId(propertyId);
@@ -51,7 +51,7 @@ public class ImageController {
 
   /** Step 2: Confirm upload and attach metadata to Property */
   @PostMapping("/confirm")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> confirmUpload(
       @PathVariable String propertyId, @Valid @RequestBody ConfirmImageUploadRequest request) {
 
@@ -74,7 +74,7 @@ public class ImageController {
 
   /** List all images for a property */
   @GetMapping
-  @PreAuthorize("isAuthenticated()")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<ImageResponse>>> getImages(
       @PathVariable String propertyId) {
     List<ImageResponse> data = imageService.getPropertyImages(propertyId);
@@ -83,7 +83,7 @@ public class ImageController {
 
   /** Set primary image */
   @PutMapping("/{imageId}/primary")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<ImageResponse>> setPrimaryImage(
       @PathVariable String propertyId, @PathVariable String imageId) {
     ImageResponse data = imageService.setPrimaryImage(propertyId, imageId);
@@ -92,7 +92,7 @@ public class ImageController {
 
   /** Reorder images */
   @PostMapping("/reorder")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<List<ImageResponse>>> reorderImages(
       @PathVariable String propertyId, @RequestBody List<String> orderedImageIds) {
     List<ImageResponse> data = imageService.reorderImages(propertyId, orderedImageIds);
@@ -101,7 +101,7 @@ public class ImageController {
 
   /** Delete image */
   @DeleteMapping("/{imageId}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<Void>> deleteImage(
       @PathVariable String propertyId, @PathVariable String imageId) {
     imageService.deleteImage(propertyId, imageId);

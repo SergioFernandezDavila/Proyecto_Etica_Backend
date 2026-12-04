@@ -48,10 +48,16 @@ class ReCaptchaServiceTest {
   }
 
   @Test
-  @DisplayName("Should pass without calling Google for dev-bypass token")
-  void verify_whenDevBypass_shouldDoNothing() {
-    assertThatCode(() -> reCaptchaService.verify("dev-bypass")).doesNotThrowAnyException();
-    verifyNoInteractions(restTemplate);
+  @DisplayName("Should NOT bypass Google verification when token is dev-bypass")
+  void verify_whenDevBypass_shouldVerifyWithGoogleAndThrowIfRejected() {
+    Map<String, Object> googleResponse =
+        Map.of("success", false, "error-codes", List.of("invalid-input-response"));
+    when(restTemplate.postForObject(eq(VERIFY_URL), any(HttpEntity.class), eq(Map.class)))
+        .thenReturn(googleResponse);
+
+    assertThatThrownBy(() -> reCaptchaService.verify("dev-bypass"))
+        .isInstanceOf(UnauthorizedException.class)
+        .hasMessageContaining("invalid-input-response");
   }
 
   @Test

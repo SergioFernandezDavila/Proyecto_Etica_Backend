@@ -2,6 +2,7 @@ package com.inmobiliaria.identity_service.service;
 
 import com.inmobiliaria.identity_service.client.NotificationClient;
 import com.inmobiliaria.identity_service.client.UserServiceClient;
+import com.inmobiliaria.identity_service.domain.AuditLog;
 import com.inmobiliaria.identity_service.domain.UserDocument;
 import com.inmobiliaria.identity_service.domain.UserStatus;
 import com.inmobiliaria.identity_service.domain.UserType;
@@ -12,13 +13,16 @@ import com.inmobiliaria.identity_service.dto.request.TwoFactorLoginRequest;
 import com.inmobiliaria.identity_service.dto.response.AuthResponse;
 import com.inmobiliaria.identity_service.dto.response.TwoFactorSetupResponse;
 import com.inmobiliaria.identity_service.exception.EmailSendException;
+import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
 import com.inmobiliaria.identity_service.exception.TemporaryPasswordExpiredException;
 import com.inmobiliaria.identity_service.exception.UnauthorizedException;
 import com.inmobiliaria.identity_service.security.Auditable;
 import com.inmobiliaria.identity_service.security.JwtService;
+import com.inmobiliaria.identity_service.security.PasswordPolicyValidator;
 import com.inmobiliaria.identity_service.security.UserPrincipal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +35,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthService {
 
+  private static final int MAX_FAILED_ATTEMPTS = 3;
+  private static final long PASSWORD_LIFETIME_DAYS = 90;
+
   private final UserService userService;
   private final BCryptPasswordEncoder passwordEncoder;
   private final JwtService jwtService;
@@ -38,12 +45,41 @@ public class AuthService {
   private final NotificationClient notificationClient;
   private final UserServiceClient userServiceClient;
   private final TotpService totpService;
+  private final PasswordPolicyValidator passwordPolicyValidator;
+  private final AuditService auditService;
 
   @Auditable(action = "USER_LOGIN", description = "User logged in")
   public AuthResponse login(LoginRequest request) {
-    log.debug("Login attempt for email: {}", request.email());
-    UserDocument user = userService.findByEmailNormalized(request.email().trim().toLowerCase());
+    String normalizedEmail = request.email().trim().toLowerCase();
+    log.debug("Login attempt for email: {}", normalizedEmail);
+    UserDocument user;
+    try {
+      user = userService.findByEmailNormalized(normalizedEmail);
+    } catch (ResourceNotFoundException ex) {
+      auditService.record(
+          AuditLog.builder()
+              .category("SECURITY")
+              .action("LOGIN_FAILED")
+              .userEmail(normalizedEmail)
+              .details("Intento de login con correo inexistente")
+              .status("FAILURE")
+              .build());
+      throw ex;
+    }
     log.debug("User found: ID={}, Status={}", user.getId(), user.getStatus());
+
+    if (user.getStatus() == UserStatus.LOCKED) {
+      auditService.record(
+          AuditLog.builder()
+              .category("SECURITY")
+              .action("LOGIN_BLOCKED")
+              .userId(user.getId())
+              .userEmail(user.getEmailNormalized())
+              .details("Intento de acceso a cuenta bloqueada")
+              .status("FAILURE")
+              .build());
+      throw new UnauthorizedException("Account is locked. Contact the OSI administrator.");
+    }
 
     if (user.getStatus() != UserStatus.ACTIVE) {
       log.warn("Login failed: user {} is not active (Status: {})", user.getId(), user.getStatus());
@@ -51,15 +87,57 @@ public class AuthService {
     }
 
     if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+      int attempts =
+          (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+      user.setFailedLoginAttempts(attempts);
+
+      if (attempts >= MAX_FAILED_ATTEMPTS) {
+        user.setStatus(UserStatus.LOCKED);
+        user.setLockedUntil(Instant.now().plus(30, ChronoUnit.MINUTES));
+        userService.save(user);
+
+        auditService.record(
+            AuditLog.builder()
+                .category("SECURITY")
+                .action("USER_LOCKED_FAILED_ATTEMPTS")
+                .userId(user.getId())
+                .userEmail(user.getEmailNormalized())
+                .details("Cuenta bloqueada automáticamente tras 3 intentos fallidos")
+                .status("FAILURE")
+                .build());
+        throw new UnauthorizedException("Account locked after 3 failed login attempts");
+      }
+
+      userService.save(user);
+      auditService.record(
+          AuditLog.builder()
+              .category("SECURITY")
+              .action("LOGIN_FAILED")
+              .userId(user.getId())
+              .userEmail(user.getEmailNormalized())
+              .details("Contraseña incorrecta. Intento " + attempts + " de " + MAX_FAILED_ATTEMPTS)
+              .status("FAILURE")
+              .build());
       log.warn("Login failed: invalid password for user {}", user.getId());
       throw new UnauthorizedException("Invalid credentials");
     }
 
+    // Verificar expiración de contraseña temporal
     if (Boolean.TRUE.equals(user.getTemporaryPassword())
         && user.getTemporaryPasswordExpiresAt() != null
         && Instant.now().isAfter(user.getTemporaryPasswordExpiresAt())) {
       throw new TemporaryPasswordExpiredException("Temporary password has expired");
     }
+
+    // Verificar tiempo de vida útil de la contraseña (90 días)
+    if (user.getPasswordExpiresAt() != null && Instant.now().isAfter(user.getPasswordExpiresAt())) {
+      user.setMustChangePassword(true);
+    }
+
+    // Restablecer intentos fallidos en login exitoso
+    user.setFailedLoginAttempts(0);
+    user.setLockedUntil(null);
+    userService.save(user);
 
     // If 2FA is enabled, return a pre-auth token requiring second factor
     if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
@@ -178,10 +256,14 @@ public class AuthService {
         Boolean.TRUE.equals(user.getMustChangePassword()));
   }
 
+  @Auditable(action = "SESSION_REFRESH", description = "Session token refreshed")
   public AuthResponse refresh(String refreshToken) {
     UserDocument user = userService.findByRefreshToken(refreshToken);
 
-    if (user == null || user.getRefreshTokenExpiresAt().isBefore(Instant.now())) {
+    if (user == null
+        || user.getStatus() != UserStatus.ACTIVE
+        || user.getRefreshTokenExpiresAt() == null
+        || user.getRefreshTokenExpiresAt().isBefore(Instant.now())) {
       throw new UnauthorizedException("Invalid or expired refresh token");
     }
 
@@ -224,14 +306,43 @@ public class AuthService {
     UserDocument user = userService.findByEmailNormalized(request.email().trim().toLowerCase());
 
     if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+      auditService.record(
+          AuditLog.builder()
+              .category("SECURITY")
+              .action("PASSWORD_CHANGE_FAILED")
+              .userId(user.getId())
+              .userEmail(user.getEmailNormalized())
+              .details("Contraseña actual inválida al intentar cambiar contraseña")
+              .status("FAILURE")
+              .build());
       throw new UnauthorizedException("Current password is invalid");
     }
+
+    // Validar complejidad, longitud (12+), lista negra e histórico de las últimas 5
+    passwordPolicyValidator.validate(request.newPassword(), user);
+
+    // Guardar hash actual en histórico (máximo 5)
+    List<String> history =
+        user.getPreviousPasswordHashes() != null
+            ? new ArrayList<>(user.getPreviousPasswordHashes())
+            : new ArrayList<>();
+    if (user.getPasswordHash() != null) {
+      history.add(0, user.getPasswordHash());
+      if (history.size() > 5) {
+        history = new ArrayList<>(history.subList(0, 5));
+      }
+    }
+    user.setPreviousPasswordHashes(history);
 
     user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
     user.setTemporaryPassword(false);
     user.setTemporaryPasswordExpiresAt(null);
     user.setMustChangePassword(false);
     user.setPasswordChangedAt(Instant.now());
+    user.setPasswordExpiresAt(Instant.now().plus(PASSWORD_LIFETIME_DAYS, ChronoUnit.DAYS));
+    // Invalidar sesión anterior (reinicio de sesión)
+    user.setRefreshToken(null);
+    user.setRefreshTokenExpiresAt(null);
 
     userService.save(user);
   }

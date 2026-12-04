@@ -33,7 +33,7 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiResponse<Void>> handleSpringAccessDenied(
       org.springframework.security.access.AccessDeniedException ex) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
-        .body(responseFactory.forbidden("Access Denied: " + ex.getMessage()));
+        .body(responseFactory.forbidden("No tiene permisos para realizar esta acción"));
   }
 
   @ExceptionHandler(ValidationException.class)
@@ -62,7 +62,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex) {
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(responseFactory.error("An unexpected error occurred: " + ex.getMessage()));
+        .body(responseFactory.error("An unexpected error occurred"));
   }
 
   @ExceptionHandler(ConflictException.class)

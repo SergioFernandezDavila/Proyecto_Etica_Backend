@@ -41,17 +41,7 @@ public class SecurityConfig {
             "http://[::1]",
             "http://[::1]:*"));
     config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    config.setAllowedHeaders(
-        Arrays.asList(
-            "Authorization",
-            "Content-Type",
-            "X-Auth-User-Id",
-            "X-Auth-Roles",
-            "X-Agent-Id",
-            "X-Service-Name",
-            "X-User-Id",
-            "X-User-Role",
-            "X-User-Name"));
+    config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept", "Origin"));
     config.setExposedHeaders(Arrays.asList("Authorization"));
     config.setAllowCredentials(true);
     config.setMaxAge(3600L);

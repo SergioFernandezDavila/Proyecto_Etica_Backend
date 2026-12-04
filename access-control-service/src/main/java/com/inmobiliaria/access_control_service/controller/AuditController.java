@@ -30,7 +30,7 @@ public class AuditController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<ApiResponse<List<AuditLog>>> getAuditLogs(
       @RequestParam(required = false) String roleId,
       @RequestParam(required = false) String roleCode,

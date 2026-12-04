@@ -22,7 +22,7 @@ public class PermissionCatalogController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'read')")
   public ResponseEntity<ApiResponse<List<PermissionCatalogResponse>>> findAll(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "100") int pageSize) {
@@ -33,7 +33,7 @@ public class PermissionCatalogController {
   }
 
   @GetMapping("/all")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'read')")
   public ResponseEntity<ApiResponse<List<PermissionCatalogResponse>>> findAllList() {
     List<PermissionCatalogResponse> list = permissionCatalogService.findAll();
     return ResponseEntity.ok(
@@ -41,7 +41,7 @@ public class PermissionCatalogController {
   }
 
   @PatchMapping("/{id}/access-type")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'update')")
   public ResponseEntity<ApiResponse<PermissionCatalogResponse>> updateAccessType(
       @PathVariable String id, @RequestParam AccessType accessType) {
     PermissionCatalogResponse updated = permissionCatalogService.updateAccessType(id, accessType);

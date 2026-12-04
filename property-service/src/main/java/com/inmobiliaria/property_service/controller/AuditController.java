@@ -21,7 +21,7 @@ public class AuditController {
   private final ResponseFactory responseFactory;
 
   @GetMapping("/{resourceId}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<ApiResponse<List<AuditLog>>> getAuditLogs(
       @PathVariable String resourceId,
       @RequestParam(defaultValue = "0") int page,

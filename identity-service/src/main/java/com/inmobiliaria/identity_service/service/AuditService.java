@@ -29,6 +29,10 @@ public class AuditService {
         auditLog.setStatus("SUCCESS");
       }
 
+      if (auditLog.getCategory() == null) {
+        auditLog.setCategory("APPLICATION");
+      }
+
       if (auditLog.getPerformedBy() == null) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() != null) {

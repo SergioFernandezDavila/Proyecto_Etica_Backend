@@ -35,21 +35,9 @@ public class AuthenticationFilter
           "/api/v1/auth/2fa/verify-login",
           "/api/v1/auth/logout",
           "/api/v1/auth/refresh",
+          "/api/v1/auth/change-password",
           "/api/v1/auth/forgot-password",
-          "/api/v1/auth/reset-password",
-          "/eureka",
-          "/v3/api-docs",
-          "/swagger-ui",
-          "/swagger-resources",
-          "/webjars",
-          "/identity-service/v3/api-docs",
-          "/access-control-service/v3/api-docs",
-          "/notification-service/v3/api-docs",
-          "/property-service/v3/api-docs",
-          "/user-service/v3/api-docs",
-          "/visit-calendar-service/v3/api-docs",
-          "/operation-service/v3/api-docs",
-          "/contract-service/v3/api-docs");
+          "/api/v1/auth/reset-password");
 
   public AuthenticationFilter() {
     super(Config.class);
@@ -63,10 +51,21 @@ public class AuthenticationFilter
       }
       String path = exchange.getRequest().getURI().getPath();
 
-      String serviceName = exchange.getRequest().getHeaders().getFirst("X-Service-Name");
-      if (serviceName != null && !serviceName.isEmpty()) {
-        return chain.filter(exchange);
-      }
+      // SEGURIDAD (Mediación completa): eliminar SIEMPRE headers internos que un cliente intente
+      // inyectar
+      var sanitizedRequest =
+          exchange
+              .getRequest()
+              .mutate()
+              .headers(
+                  httpHeaders -> {
+                    httpHeaders.remove("X-Auth-User-Id");
+                    httpHeaders.remove("X-Auth-Roles");
+                    httpHeaders.remove("X-Service-Name");
+                    httpHeaders.remove("X-Internal-Call");
+                  })
+              .build();
+      exchange = exchange.mutate().request(sanitizedRequest).build();
 
       boolean isSecured =
           OPEN_ENDPOINTS.stream().noneMatch(uri -> path.equals(uri) || path.startsWith(uri + "/"));
@@ -77,15 +76,16 @@ public class AuthenticationFilter
               exchange, "Missing Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
         }
 
-        String authHeader =
-            exchange.getRequest().getHeaders().get(HttpHeaders.AUTHORIZATION).get(0);
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-          authHeader = authHeader.substring(7);
+        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+          return onError(
+              exchange, "Invalid Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
         }
+        String token = authHeader.substring(7);
 
         try {
-          jwtUtil.validateToken(authHeader);
-          Claims claims = jwtUtil.getClaims(authHeader);
+          jwtUtil.validateToken(token);
+          Claims claims = jwtUtil.getClaims(token);
 
           Object rolesObj = claims.get("roles");
           String rolesString = "";
@@ -105,7 +105,7 @@ public class AuthenticationFilter
                           .build())
                   .build();
         } catch (Exception e) {
-          log.error("JWT Validation failed: {}", e.getMessage());
+          log.warn("JWT Validation failed: {}", e.getMessage());
           return onError(
               exchange, "Invalid or expired token", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
         }

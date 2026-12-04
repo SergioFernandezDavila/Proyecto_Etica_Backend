@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +16,8 @@ import com.inmobiliaria.property_service.dto.request.PropertyRequest;
 import com.inmobiliaria.property_service.dto.response.PropertyResponse;
 import com.inmobiliaria.property_service.exception.ResourceNotFoundException;
 import com.inmobiliaria.property_service.repository.PropertyRepository;
+import com.inmobiliaria.property_service.security.PermissionEvaluatorService;
+import com.inmobiliaria.property_service.security.ScopeType;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +34,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class PropertyServiceTest {
 
   @Mock private PropertyRepository propertyRepository;
+  @Mock private PermissionEvaluatorService permissionEvaluator;
 
   @InjectMocks private PropertyService propertyService;
 
@@ -39,6 +44,12 @@ class PropertyServiceTest {
   @BeforeEach
   @SuppressWarnings("unused")
   void setUp() {
+    lenient().when(permissionEvaluator.isInternalCall()).thenReturn(false);
+    lenient().when(permissionEvaluator.getCurrentUserId()).thenReturn("admin");
+    lenient()
+        .when(permissionEvaluator.getScope(anyString(), anyString()))
+        .thenReturn(ScopeType.ANY);
+
     testProperty =
         PropertyDocument.builder()
             .id("test-property-id")

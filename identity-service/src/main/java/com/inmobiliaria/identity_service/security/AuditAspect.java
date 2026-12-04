@@ -100,6 +100,7 @@ public class AuditAspect {
       // Crear y guardar log de auditoría
       AuditLog auditLog =
           AuditLog.builder()
+              .category(resolveCategory(auditable.action()))
               .action(auditable.action())
               .userId(affectedUserId)
               .userEmail(affectedUserEmail)
@@ -119,6 +120,22 @@ public class AuditAspect {
     } catch (Exception e) {
       log.error("Failed to generate audit log: {}", e.getMessage(), e);
     }
+  }
+
+  private String resolveCategory(String action) {
+    if (action == null) {
+      return "APPLICATION";
+    }
+    return switch (action) {
+      case "USER_LOGIN",
+              "USER_LOGIN_2FA",
+              "USER_LOGOUT",
+              "SESSION_REFRESH",
+              "PASSWORD_CHANGE",
+              "USER_ROLE_ASSIGN" ->
+          "SECURITY";
+      default -> "APPLICATION";
+    };
   }
 
   private String buildDetails(JoinPoint joinPoint, Auditable auditable, Object result) {

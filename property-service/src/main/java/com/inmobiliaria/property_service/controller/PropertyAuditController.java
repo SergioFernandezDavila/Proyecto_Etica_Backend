@@ -27,11 +27,12 @@ public class PropertyAuditController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<ApiResponse<List<AuditLog>>> getLogs(
       @RequestParam(required = false) String userId,
       @RequestParam(required = false) String propertyId,
       @RequestParam(required = false) String action,
+      @RequestParam(required = false) String category,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -44,6 +45,8 @@ public class PropertyAuditController {
     if (propertyId != null && !propertyId.isBlank())
       query.addCriteria(Criteria.where("propertyId").is(propertyId));
     if (action != null && !action.isBlank()) query.addCriteria(Criteria.where("action").is(action));
+    if (category != null && !category.isBlank())
+      query.addCriteria(Criteria.where("category").is(category.trim().toUpperCase()));
 
     if (from != null || to != null) {
       Criteria dateCriteria = Criteria.where("timestamp");

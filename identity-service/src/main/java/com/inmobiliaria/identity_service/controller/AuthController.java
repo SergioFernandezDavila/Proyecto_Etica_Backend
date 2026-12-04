@@ -105,7 +105,7 @@ public class AuthController {
   }
 
   @PostMapping("/resend-temp-password")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<Void>> resendTemporaryPassword(
       @Valid @RequestBody ResendTempPasswordRequest request) {
     authService.resendTemporaryPassword(request);

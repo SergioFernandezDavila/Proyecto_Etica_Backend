@@ -8,7 +8,7 @@ spring:
     gateway:
       discovery:
         locator:
-          enabled: true
+          enabled: false
           lower-case-service-id: true
       routes:
         - id: identity-service
@@ -18,12 +18,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: identity-service-docs
-          uri: lb://IDENTITY-SERVICE
-          predicates:
-            - Path=/identity-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: access-control-service
           uri: lb://ACCESS-CONTROL-SERVICE
@@ -32,12 +26,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: access-control-service-docs
-          uri: lb://ACCESS-CONTROL-SERVICE
-          predicates:
-            - Path=/access-control-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: notification-service
           uri: lb://NOTIFICATION-SERVICE
@@ -46,12 +34,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: notification-service-docs
-          uri: lb://NOTIFICATION-SERVICE
-          predicates:
-            - Path=/notification-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: property-service
           uri: lb://PROPERTY-SERVICE
@@ -60,12 +42,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: property-service-docs
-          uri: lb://PROPERTY-SERVICE
-          predicates:
-            - Path=/property-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: user-service
           uri: lb://USER-SERVICE
@@ -74,12 +50,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: user-service-docs
-          uri: lb://USER-SERVICE
-          predicates:
-            - Path=/user-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: visit-calendar-service
           uri: lb://visit-calendar-service
@@ -88,12 +58,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: visit-calendar-service-docs
-          uri: lb://visit-calendar-service
-          predicates:
-            - Path=/visit-calendar-service/v3/api-docs
-          filters:
-            - StripPrefix=1
         - id: visit-calendar-service-alertas
           uri: lb://visit-calendar-service
           predicates:
@@ -109,12 +73,6 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: operation-service-docs
-          uri: lb://operation-service
-          predicates:
-            - Path=/operation-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 
         - id: contract-service
           uri: lb://contract-service
@@ -123,18 +81,15 @@ spring:
           filters:
             - AuthenticationFilter
             - StripPrefix=2
-        - id: contract-service-docs
-          uri: lb://contract-service
-          predicates:
-            - Path=/contract-service/v3/api-docs
-          filters:
-            - StripPrefix=1
 app:
   jwt:
     secret: ${JWT_SECRET:bd2b1aaf7ef4f09be9f52ce2d8d599674d81aa9d6a4421696dc4d93dd0619d682ce56b4d64a9ef097761ced99e0f67265b5f76085e5b0ee7ca4696b2ad6fe2b2}
 
 springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
     path: /swagger-ui.html
     urls:
       - name: identity-service

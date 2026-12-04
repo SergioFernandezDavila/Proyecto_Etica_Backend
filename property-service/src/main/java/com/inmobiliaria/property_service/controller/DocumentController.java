@@ -31,7 +31,7 @@ public class DocumentController {
    * issuing the URL
    */
   @PostMapping("/upload-url")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<Map<String, String>>> generateUploadUrl(
       @Valid @RequestBody GenerateUploadUrlRequest request) {
     log.info(
@@ -45,7 +45,7 @@ public class DocumentController {
 
   /** US1: Confirm successful upload and register document in MongoDB. */
   @PostMapping("/confirm")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<DocumentResponse>> confirmUpload(
       @Valid @RequestBody ConfirmUploadRequest request) {
     log.info(
@@ -62,7 +62,7 @@ public class DocumentController {
    * before generating any presigned GET URL
    */
   @GetMapping("/property/{propertyId}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('OWNER')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<DocumentResponse>>> getPropertyDocuments(
       @PathVariable String propertyId) {
     log.info("Fetching documents for property: {}", propertyId);
@@ -75,7 +75,7 @@ public class DocumentController {
    * generating presigned GET URL
    */
   @GetMapping("/{documentId}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('OWNER')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<DocumentResponse>> getDocument(
       @PathVariable String documentId) {
     log.info("Fetching document: {}", documentId);
@@ -85,7 +85,7 @@ public class DocumentController {
 
   /** US2: Update document access permissions (Admin only) */
   @PatchMapping("/{documentId}/permissions")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<DocumentResponse>> updateDocumentPermissions(
       @PathVariable String documentId,
       @Valid @RequestBody UpdateDocumentPermissionsRequest request) {
@@ -100,7 +100,7 @@ public class DocumentController {
    * expired
    */
   @PostMapping("/{documentId}/refresh-url")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('OWNER')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<Map<String, String>>> refreshDownloadUrl(
       @PathVariable String documentId) {
     log.info("Refreshing download URL for document: {}", documentId);
@@ -116,7 +116,7 @@ public class DocumentController {
 
   /** Delete a document (Admin only) */
   @DeleteMapping("/{documentId}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<Void>> deleteDocument(@PathVariable String documentId) {
     log.info("Deleting document: {}", documentId);
     documentService.deleteDocument(documentId);

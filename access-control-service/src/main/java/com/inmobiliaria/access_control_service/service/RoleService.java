@@ -126,7 +126,8 @@ public class RoleService {
 
     if (Boolean.FALSE.equals(request.active())
         && (existing.getType() == RoleType.SYSTEM
-            || "ADMIN".equalsIgnoreCase(existing.getCode()))) {
+            || "ADMIN".equalsIgnoreCase(existing.getCode())
+            || "OSI".equalsIgnoreCase(existing.getCode()))) {
       throw new ValidationException(
           "Regla de seguridad: Los roles reservados del sistema no pueden ser desactivados: "
               + existing.getCode());
@@ -153,7 +154,9 @@ public class RoleService {
   public void delete(String id) {
     RoleDocument existing = findDocumentById(id);
 
-    if (existing.getType() == RoleType.SYSTEM || "ADMIN".equalsIgnoreCase(existing.getCode())) {
+    if (existing.getType() == RoleType.SYSTEM
+        || "ADMIN".equalsIgnoreCase(existing.getCode())
+        || "OSI".equalsIgnoreCase(existing.getCode())) {
       throw new ValidationException(
           "Regla de seguridad: No se pueden eliminar los roles reservados del sistema: "
               + existing.getCode());
@@ -172,6 +175,11 @@ public class RoleService {
                 "Agentes y Usuarios",
                 "Gestión de perfiles, agentes inmobiliarios, propietarios y clientes",
                 "Administración"),
+            new RoleMatrixResponse.ModuleInfo(
+                "roles",
+                "Gestión de Roles y Matriz",
+                "Altas, bajas, modificación de roles y configuración granular de permisos",
+                "Seguridad"),
             new RoleMatrixResponse.ModuleInfo(
                 "properties",
                 "Propiedades e Inventario",
@@ -398,6 +406,39 @@ public class RoleService {
       }
     }
 
+    // Regla 3b: El rol OSI no puede ser degradado ni despojado de users, roles o audit
+    if (targetRole != null && "OSI".equalsIgnoreCase(targetRole.getCode())) {
+      boolean hasUsersAccess =
+          newPermissions.stream()
+              .anyMatch(
+                  p ->
+                      "users".equalsIgnoreCase(p.getResource())
+                          && "read".equalsIgnoreCase(p.getAction()));
+      boolean hasRolesRead =
+          newPermissions.stream()
+              .anyMatch(
+                  p ->
+                      "roles".equalsIgnoreCase(p.getResource())
+                          && "read".equalsIgnoreCase(p.getAction()));
+      boolean hasRolesUpdate =
+          newPermissions.stream()
+              .anyMatch(
+                  p ->
+                      "roles".equalsIgnoreCase(p.getResource())
+                          && "update".equalsIgnoreCase(p.getAction()));
+      boolean hasAuditAccess =
+          newPermissions.stream()
+              .anyMatch(
+                  p ->
+                      "audit".equalsIgnoreCase(p.getResource())
+                          && "read".equalsIgnoreCase(p.getAction()));
+
+      if (!hasUsersAccess || !hasRolesRead || !hasRolesUpdate || !hasAuditAccess) {
+        throw new ValidationException(
+            "Regla de seguridad: El rol OSI no puede ser degradado ni despojado de los permisos centrales de usuarios, roles y auditoría.");
+      }
+    }
+
     // Regla 2: Un administrador solo puede asignar o modificar permisos que él mismo posea
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null && auth.getAuthorities() != null && !auth.getAuthorities().isEmpty()) {
@@ -406,7 +447,9 @@ public class RoleService {
               .anyMatch(
                   a ->
                       "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
-                          || "ADMIN".equalsIgnoreCase(a.getAuthority()));
+                          || "ADMIN".equalsIgnoreCase(a.getAuthority())
+                          || "ROLE_OSI".equalsIgnoreCase(a.getAuthority())
+                          || "OSI".equalsIgnoreCase(a.getAuthority()));
 
       String callerName = auth.getName() != null ? auth.getName() : "";
       if (!isSuperAdmin && !"SYSTEM".equalsIgnoreCase(callerName)) {
@@ -475,7 +518,43 @@ public class RoleService {
   @PostConstruct
   public void initDefaultRoles() {
     try {
-      if (roleRepository.count() == 0) {
+      boolean dbEmpty = roleRepository.count() == 0;
+      List<String> crudActions = List.of("create", "read", "update", "delete");
+
+      // 0. OSI (Oficial de Seguridad de la Información - Segregación de funciones)
+      if (roleRepository.findByCode("OSI").isEmpty()) {
+        List<PermissionEntry> osiPerms = new ArrayList<>();
+        for (String mod : List.of("users", "roles", "audit")) {
+          for (String act : crudActions) {
+            osiPerms.add(
+                PermissionEntry.builder()
+                    .resource(mod)
+                    .action(act)
+                    .scope(ScopeType.ANY)
+                    .accessType(AccessType.RBAC)
+                    .build());
+          }
+        }
+        RoleDocument osi =
+            RoleDocument.builder()
+                .id("rol_osi")
+                .code("OSI")
+                .name("Oficial de Seguridad de la Información")
+                .description(
+                    "Administración de usuarios, roles, matriz de accesos y auditoría de seguridad")
+                .type(RoleType.SYSTEM)
+                .active(true)
+                .permissions(osiPerms)
+                .version(1)
+                .build();
+        osi.setCreatedAt(Instant.now());
+        osi.setUpdatedAt(Instant.now());
+        osi.setCreatedBy("system");
+        roleRepository.save(osi);
+        log.info("Role OSI seeded successfully.");
+      }
+
+      if (dbEmpty) {
         log.info("Seeding initial default roles with theoretical access types...");
 
         List<String> allModules =
@@ -489,7 +568,6 @@ public class RoleService {
                 "audit",
                 "reports",
                 "notifications");
-        List<String> crudActions = List.of("create", "read", "update", "delete");
 
         // 1. ADMIN (MAC: Función/Área General)
         List<PermissionEntry> adminPerms = new ArrayList<>();

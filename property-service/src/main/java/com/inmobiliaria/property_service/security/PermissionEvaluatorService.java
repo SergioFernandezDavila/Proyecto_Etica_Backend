@@ -45,13 +45,6 @@ public class PermissionEvaluatorService {
       return false;
     }
 
-    boolean isAdmin =
-        authentication.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
-    if (isAdmin) {
-      return true;
-    }
-
     List<EffectivePermissionDto> permissions = getEffectivePermissions(authentication);
     return permissions.stream()
         .anyMatch(
@@ -67,13 +60,6 @@ public class PermissionEvaluatorService {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || !authentication.isAuthenticated()) {
       return ScopeType.NONE;
-    }
-
-    boolean isAdmin =
-        authentication.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
-    if (isAdmin) {
-      return ScopeType.ANY;
     }
 
     List<EffectivePermissionDto> permissions = getEffectivePermissions(authentication);

@@ -47,6 +47,7 @@ public class UserService {
   private final UserServiceClient userServiceClient;
   private final PasswordPolicyValidator passwordPolicyValidator;
   private final AuditService auditService;
+  private final SequenceGeneratorService sequenceGeneratorService;
 
   @Auditable(action = "USER_CREATE", description = "New user created")
   public UserResponse create(CreateUserRequest request) {
@@ -115,8 +116,12 @@ public class UserService {
 
     String temporaryPassword = passwordPolicyValidator.generateCompliantPassword();
 
+    boolean isOsi = request.roleIds() != null && request.roleIds().contains("rol_osi");
+    String standardUserId = sequenceGeneratorService.generateUserId(request.userType(), isOsi);
+
     UserDocument document =
         UserDocument.builder()
+            .id(standardUserId)
             .firstName(request.firstName().trim())
             .lastName(request.lastName().trim())
             .fullName(request.firstName().trim() + " " + request.lastName().trim())
@@ -320,16 +325,6 @@ public class UserService {
           e.getMessage());
     }
 
-    auditService.record(
-        AuditLog.builder()
-            .action("USER_ROLE_ASSIGN")
-            .userId(user.getId())
-            .userEmail(user.getEmailNormalized())
-            .performedBy(currentUserId)
-            .details("Roles actualizados para el usuario: " + request.roleIds())
-            .status("SUCCESS")
-            .build());
-
     return toResponse(saved);
   }
 
@@ -345,6 +340,7 @@ public class UserService {
 
     auditService.record(
         AuditLog.builder()
+            .category("SECURITY")
             .action("USER_BLOCK")
             .userId(user.getId())
             .userEmail(user.getEmailNormalized())
@@ -373,6 +369,7 @@ public class UserService {
 
     auditService.record(
         AuditLog.builder()
+            .category("SECURITY")
             .action("USER_UNBLOCK")
             .userId(user.getId())
             .userEmail(user.getEmailNormalized())
@@ -411,8 +408,11 @@ public class UserService {
     user.setTemporaryPasswordExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
     user.setMustChangePassword(true);
     user.setPasswordChangedAt(null);
+    user.setStatus(UserStatus.ACTIVE);
     user.setFailedLoginAttempts(0);
     user.setLockedUntil(null);
+    user.setRefreshToken(null);
+    user.setRefreshTokenExpiresAt(null);
     user.setUpdatedAt(Instant.now());
 
     userRepository.save(user);
@@ -430,6 +430,7 @@ public class UserService {
 
     auditService.record(
         AuditLog.builder()
+            .category("SECURITY")
             .action("PASSWORD_RESET")
             .userId(user.getId())
             .userEmail(user.getEmailNormalized())

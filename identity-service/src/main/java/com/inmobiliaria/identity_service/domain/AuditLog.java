@@ -26,4 +26,5 @@ public class AuditLog {
   private String details;
   private String ipAddress; // Opcional: para auditoría más completa
   private String status; // "SUCCESS" / "FAILURE"
+  private String category; // "SECURITY" o "APPLICATION"
 }

@@ -52,6 +52,9 @@ public class PropertyService {
   @Value("${app.frontend-url:http://localhost:5173}")
   private String frontendUrl;
 
+  @Value("${minio.images.bucket:property-images}")
+  private String imagesBucket;
+
   private void enforcePropertyScope(PropertyDocument property, String action, String userId) {
     if (permissionEvaluator.isInternalCall()) {
       return;
@@ -153,7 +156,12 @@ public class PropertyService {
     }
 
     if (title != null && !title.isBlank()) {
-      filters.add(Criteria.where("title").regex(title, "i"));
+      String sanitizedTitle = title.trim();
+      if (sanitizedTitle.length() > 100) {
+        throw new ValidationException("El filtro de búsqueda no puede superar 100 caracteres.");
+      }
+      filters.add(
+          Criteria.where("title").regex(java.util.regex.Pattern.quote(sanitizedTitle), "i"));
     }
     if (type != null && !type.isBlank()) {
       filters.add(Criteria.where("type").is(type));
@@ -1040,77 +1048,42 @@ public class PropertyService {
   }
 
   private byte[] downloadFileBytes(String urlString) {
-    if (urlString == null) return null;
+    if (urlString == null || urlString.isBlank()) {
+      return null;
+    }
 
-    // Check if the URL is pointing to MinIO and try direct download first
-    if (urlString.contains("localhost:9000")
-        || urlString.contains("127.0.0.1:9000")
-        || urlString.contains("minio:9000")) {
-      try {
-        java.net.URI uri = java.net.URI.create(urlString);
-        String path = uri.getPath();
-        if (path != null) {
-          if (path.startsWith("/")) {
-            path = path.substring(1);
-          }
-          String[] parts = path.split("/", 2);
-          if (parts.length == 2) {
-            String bucket = parts[0];
-            String objectKey = parts[1];
-            log.info(
-                "Attempting to download file directly from MinIO: bucket={}, key={}",
-                bucket,
-                objectKey);
-            try (java.io.InputStream in =
-                minioClient.getObject(
-                    GetObjectArgs.builder().bucket(bucket).object(objectKey).build())) {
-              byte[] bytes = in.readAllBytes();
-              log.info("Successfully downloaded file directly from MinIO ({} bytes)", bytes.length);
-              return bytes;
-            }
-          }
-        }
-      } catch (Exception e) {
-        log.warn(
-            "Failed to download directly from MinIO: {}. Falling back to HTTP.", e.getMessage());
+    try {
+      java.net.URI uri = java.net.URI.create(urlString);
+      String path = uri.getPath();
+      if (path == null || path.isBlank()) {
+        return null;
       }
-    }
-
-    List<String> urlsToTry = new ArrayList<>();
-    urlsToTry.add(urlString); // Try original URL first
-
-    if (urlString.contains("localhost:9000")) {
-      urlsToTry.add(urlString.replace("localhost:9000", "minio:9000"));
-      urlsToTry.add(urlString.replace("localhost:9000", "127.0.0.1:9000"));
-    } else if (urlString.contains("127.0.0.1:9000")) {
-      urlsToTry.add(urlString.replace("127.0.0.1:9000", "minio:9000"));
-      urlsToTry.add(urlString.replace("127.0.0.1:9000", "localhost:9000"));
-    } else if (urlString.contains("minio:9000")) {
-      urlsToTry.add(urlString.replace("minio:9000", "localhost:9000"));
-      urlsToTry.add(urlString.replace("minio:9000", "127.0.0.1:9000"));
-    }
-
-    for (String targetUrl : urlsToTry) {
-      try {
-        log.info("Attempting to download file from: {}", targetUrl);
-        java.net.URL url = java.net.URI.create(targetUrl).toURL();
-        try (java.io.InputStream in = url.openStream();
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-          byte[] buffer = new byte[4096];
-          int n;
-          while ((n = in.read(buffer)) != -1) {
-            out.write(buffer, 0, n);
-          }
-          log.info("Successfully downloaded file from: {}", targetUrl);
-          return out.toByteArray();
-        }
-      } catch (Exception e) {
-        log.warn("Failed to download file from: {}. Error: {}", targetUrl, e.getMessage());
+      if (path.startsWith("/")) {
+        path = path.substring(1);
       }
-    }
+      String[] parts = path.split("/", 2);
+      if (parts.length != 2) {
+        log.warn("Invalid storage URL path rejected (SSRF protection): {}", path);
+        return null;
+      }
 
-    log.error("Failed to download file from all attempted URLs for: {}", urlString);
-    return null;
+      String bucket = parts[0];
+      String objectKey = parts[1];
+
+      // Protección SSRF y Path Traversal: solo permitir el bucket de imágenes configurado
+      if (!imagesBucket.equals(bucket) || objectKey.contains("..")) {
+        log.warn("Blocked unauthorized bucket or path traversal attempt: bucket={}", bucket);
+        return null;
+      }
+
+      try (java.io.InputStream in =
+          minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build())) {
+        return in.readAllBytes();
+      }
+    } catch (Exception e) {
+      log.warn("Failed to download image safely from MinIO: {}", e.getMessage());
+      return null;
+    }
   }
 
   private byte[] generatePdfBytes(PropertyDocument property) throws Exception {
@@ -1184,10 +1157,13 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found with id: " + id));
 
+    enforcePropertyScope(property, "read", adminId);
+
     byte[] pdfBytes = generatePdfBytes(property);
 
     AuditLog audit =
         AuditLog.builder()
+            .category("APPLICATION")
             .userId(adminId)
             .action("PDF_GENERATED")
             .propertyId(id)
@@ -1211,6 +1187,8 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found with id: " + id));
 
+    enforcePropertyScope(property, "read", adminId);
+
     byte[] pdfBytes = generatePdfBytes(property);
     String pdfBase64 = Base64.getEncoder().encodeToString(pdfBytes);
 
@@ -1232,6 +1210,7 @@ public class PropertyService {
 
     AuditLog audit =
         AuditLog.builder()
+            .category("APPLICATION")
             .userId(adminId)
             .action("PDF_SENT_EMAIL")
             .propertyId(id)

@@ -40,7 +40,7 @@ public class RoleController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'read')")
   public ResponseEntity<ApiResponse<List<RoleResponse>>> findAll(
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int pageSize) {
     Page<RoleResponse> roles = roleService.findAll(PageRequest.of(page, pageSize));
@@ -48,7 +48,7 @@ public class RoleController {
   }
 
   @GetMapping("/matrix")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'read')")
   public ResponseEntity<ApiResponse<RoleMatrixResponse>> getMatrix() {
     RoleMatrixResponse matrix = roleService.getMatrix();
     return ResponseEntity.ok(
@@ -56,7 +56,7 @@ public class RoleController {
   }
 
   @PutMapping("/matrix")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'update')")
   public ResponseEntity<ApiResponse<RoleMatrixResponse>> updateMatrix(
       @Valid @RequestBody RoleMatrixBatchUpdateRequest request) {
     RoleMatrixResponse matrix = roleService.updateMatrix(request);
@@ -73,7 +73,7 @@ public class RoleController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'read')")
   public ResponseEntity<ApiResponse<RoleResponse>> findById(@PathVariable String id) {
     RoleResponse role = roleService.findById(id);
     return ResponseEntity.ok(responseFactory.success("Role retrieved successfully", role));
@@ -97,7 +97,7 @@ public class RoleController {
   }
 
   @PostMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'create')")
   public ResponseEntity<ApiResponse<RoleResponse>> create(
       @Valid @RequestBody CreateRoleRequest request) {
     RoleResponse role = roleService.create(request);
@@ -106,7 +106,7 @@ public class RoleController {
   }
 
   @PatchMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'update')")
   public ResponseEntity<ApiResponse<RoleResponse>> update(
       @PathVariable String id, @Valid @RequestBody UpdateRoleRequest request) {
     RoleResponse role = roleService.update(id, request);
@@ -114,7 +114,7 @@ public class RoleController {
   }
 
   @PutMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'update')")
   public ResponseEntity<ApiResponse<RoleResponse>> updatePut(
       @PathVariable String id, @Valid @RequestBody UpdateRoleRequest request) {
     RoleResponse role = roleService.update(id, request);
@@ -122,7 +122,7 @@ public class RoleController {
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('roles', 'delete')")
   public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
     roleService.delete(id);
     return ResponseEntity.ok(responseFactory.deleted("Role deleted successfully"));
