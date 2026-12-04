@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,6 +19,21 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
   private final ResponseFactory responseFactory;
+
+  @ExceptionHandler({
+    org.springframework.security.access.AccessDeniedException.class,
+    AuthorizationDeniedException.class,
+    AccessDeniedException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> handleAccessDenied(Exception ex) {
+    log.warn("Access denied: {}", ex.getMessage());
+    String detail =
+        (ex.getMessage() != null && !ex.getMessage().isBlank())
+            ? ex.getMessage()
+            : "no cuenta con permisos suficientes para esta operación.";
+    String message = detail.startsWith("Acceso denegado") ? detail : "Acceso denegado: " + detail;
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(responseFactory.forbidden(message));
+  }
 
   @ExceptionHandler(ResourceNotFoundException.class)
   public ResponseEntity<ApiResponse<Void>> handleNotFound(ResourceNotFoundException ex) {
