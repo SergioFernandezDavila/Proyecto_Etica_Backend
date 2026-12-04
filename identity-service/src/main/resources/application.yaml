@@ -27,6 +27,14 @@ logging:
   level:
     root: ERROR
     '[com.inmobiliaria.identity_service]': DEBUG
+    org:
+      springframework:
+        security: DEBUG
+    com:
+      inmobiliaria:
+        identity_service:
+          service:
+            UserService: DEBUG
 
 eureka:
   client:

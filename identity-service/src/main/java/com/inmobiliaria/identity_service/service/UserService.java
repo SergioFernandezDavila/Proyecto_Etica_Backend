@@ -308,8 +308,29 @@ public class UserService {
     roleClientService.validateRoleIdsExist(request.roleIds());
     user.setPrimaryRoleIds(request.roleIds());
     user.setUpdatedAt(Instant.now());
+    UserDocument saved = userRepository.save(user);
 
-    return toResponse(userRepository.save(user));
+    try {
+      userServiceClient.updateRolesByAuthUserId(userId, request.roleIds());
+      log.info("Roles synchronized with user-service for authUserId: {}", userId);
+    } catch (Exception e) {
+      log.error(
+          "CRITICAL: Failed to sync role assignment with user-service for authUserId {}: {}",
+          userId,
+          e.getMessage());
+    }
+
+    auditService.record(
+        AuditLog.builder()
+            .action("USER_ROLE_ASSIGN")
+            .userId(user.getId())
+            .userEmail(user.getEmailNormalized())
+            .performedBy(currentUserId)
+            .details("Roles actualizados para el usuario: " + request.roleIds())
+            .status("SUCCESS")
+            .build());
+
+    return toResponse(saved);
   }
 
   public UserResponse blockUser(String id, String reason) {

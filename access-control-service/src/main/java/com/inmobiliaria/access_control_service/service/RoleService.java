@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -122,6 +123,14 @@ public class RoleService {
       allEntries = true)
   public RoleResponse update(String id, UpdateRoleRequest request) {
     RoleDocument existing = findDocumentById(id);
+
+    if (Boolean.FALSE.equals(request.active())
+        && (existing.getType() == RoleType.SYSTEM
+            || "ADMIN".equalsIgnoreCase(existing.getCode()))) {
+      throw new ValidationException(
+          "Regla de seguridad: Los roles reservados del sistema no pueden ser desactivados: "
+              + existing.getCode());
+    }
 
     List<PermissionEntry> permissions = mapPermissions(request.permissions());
     permissionCatalogService.validatePermissionsExist(permissions);
@@ -296,19 +305,44 @@ public class RoleService {
 
       for (RoleMatrixBatchUpdateRequest.RoleModuleAccessUpdate moduleUpdate : rowUpdate.modules()) {
         handledModules.put(moduleUpdate.resource(), true);
-        AccessType accessType =
-            moduleUpdate.accessType() != null
-                ? moduleUpdate.accessType()
-                : ("ADMIN".equalsIgnoreCase(role.getCode()) ? AccessType.MAC : AccessType.RBAC);
 
         if (moduleUpdate.actions() != null) {
           for (String action : moduleUpdate.actions()) {
             if (action != null && !action.isBlank()) {
+              String trimmedAction = action.trim();
+              String trimmedResource = moduleUpdate.resource().trim();
+
+              Optional<PermissionEntry> existingPerm =
+                  role.getPermissions() != null
+                      ? role.getPermissions().stream()
+                          .filter(
+                              p ->
+                                  p.getResource().equalsIgnoreCase(trimmedResource)
+                                      && p.getAction().equalsIgnoreCase(trimmedAction))
+                          .findFirst()
+                      : Optional.empty();
+
+              AccessType accessType =
+                  moduleUpdate.accessType() != null
+                      ? moduleUpdate.accessType()
+                      : existingPerm
+                          .map(PermissionEntry::getAccessType)
+                          .orElseGet(
+                              () ->
+                                  "ADMIN".equalsIgnoreCase(role.getCode())
+                                      ? AccessType.MAC
+                                      : AccessType.RBAC);
+
+              ScopeType scope =
+                  moduleUpdate.scope() != null
+                      ? moduleUpdate.scope()
+                      : existingPerm.map(PermissionEntry::getScope).orElse(ScopeType.ANY);
+
               updatedPermissions.add(
                   PermissionEntry.builder()
-                      .resource(moduleUpdate.resource().trim())
-                      .action(action.trim())
-                      .scope(ScopeType.ANY)
+                      .resource(trimmedResource)
+                      .action(trimmedAction)
+                      .scope(scope)
                       .accessType(accessType)
                       .build());
             }

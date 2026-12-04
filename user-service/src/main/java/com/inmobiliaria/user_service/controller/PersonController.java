@@ -8,7 +8,11 @@ import com.inmobiliaria.user_service.dto.request.UpdatePersonRequest;
 import com.inmobiliaria.user_service.dto.response.ApiResponse;
 import com.inmobiliaria.user_service.dto.response.PersonResponse;
 import com.inmobiliaria.user_service.dto.response.ResponseFactory;
-import com.inmobiliaria.user_service.service.*;
+import com.inmobiliaria.user_service.service.AdminProfileService;
+import com.inmobiliaria.user_service.service.EmployeeProfileService;
+import com.inmobiliaria.user_service.service.InterestedClientProfileService;
+import com.inmobiliaria.user_service.service.OwnerProfileService;
+import com.inmobiliaria.user_service.service.PersonService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -16,7 +20,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/persons")
@@ -111,6 +124,15 @@ public class PersonController {
       @RequestBody List<String> roleIds,
       @RequestParam(defaultValue = "false") boolean isCustom) {
     PersonResponse data = personService.assignRoles(id, roleIds, isCustom);
+    return ResponseEntity.ok(responseFactory.success("Roles assigned successfully", data));
+  }
+
+  @PutMapping("/by-auth/{authUserId}/roles")
+  public ResponseEntity<ApiResponse<PersonResponse>> assignRolesByAuthUserId(
+      @PathVariable String authUserId,
+      @RequestBody List<String> roleIds,
+      @RequestParam(defaultValue = "false") boolean isCustom) {
+    PersonResponse data = personService.assignRolesByAuthUserId(authUserId, roleIds, isCustom);
     return ResponseEntity.ok(responseFactory.success("Roles assigned successfully", data));
   }
 

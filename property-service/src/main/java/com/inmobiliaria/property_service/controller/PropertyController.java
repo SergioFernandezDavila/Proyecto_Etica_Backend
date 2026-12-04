@@ -59,6 +59,7 @@ public class PropertyController {
   // --- READ OPERATIONS ---
 
   @GetMapping("/agent/{agentId}")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> findByAgent(
       @PathVariable String agentId) {
     List<PropertyResponse> data = propertyService.findByAgent(agentId);
@@ -66,7 +67,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/agent-update")
-  @PreAuthorize("hasRole('AGENT')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updatePropertyAsAgent(
       @PathVariable String id,
       @Valid @RequestBody AgentPropertyUpdateRequest request,
@@ -76,6 +77,7 @@ public class PropertyController {
   }
 
   @GetMapping
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> findAll(
       @RequestParam(required = false) String title,
       @RequestParam(required = false) String type,
@@ -144,13 +146,14 @@ public class PropertyController {
   }
 
   @GetMapping("/{id}")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<PropertyResponse>> findById(@PathVariable String id) {
     PropertyResponse data = propertyService.findById(id);
     return ResponseEntity.ok(responseFactory.success("Property found", data));
   }
 
   @PutMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updateProperty(
       @PathVariable String id,
       @Valid @RequestBody PropertyRequest request,
@@ -162,7 +165,7 @@ public class PropertyController {
   // --- WRITE OPERATIONS (PROPERTY AGGREGATE) ---
 
   @PostMapping
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'create')")
   public ResponseEntity<ApiResponse<PropertyResponse>> create(
       @Valid @RequestBody PropertyRequest request,
       @RequestHeader("X-Auth-User-Id") String agentId) {
@@ -172,7 +175,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/assign-owner")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> assignOwner(
       @PathVariable String id,
       @RequestBody AssignOwnerRequest request,
@@ -182,7 +185,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/price")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updatePrice(
       @PathVariable String id,
       @Valid @RequestBody UpdatePriceRequest request,
@@ -192,7 +195,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/assign-agent")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> assignAgent(
       @PathVariable String id,
       @Valid @RequestBody AssignAgentRequest request,
@@ -202,7 +205,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/operation-type")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updateOperationType(
       @PathVariable String id, @Valid @RequestBody UpdateOperationTypeRequest request) {
     PropertyResponse data = propertyService.updateOperationType(id, request.operationType());
@@ -210,7 +213,7 @@ public class PropertyController {
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<Void>> delete(
       @PathVariable String id, @RequestHeader("X-Auth-User-Id") String adminId) {
     propertyService.deleteProperty(id, adminId);
@@ -219,7 +222,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/status")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or #isInternal")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updateStatus(
       @PathVariable String id,
       @Valid @RequestBody UpdateStatusRequest request,
@@ -238,7 +241,7 @@ public class PropertyController {
   }
 
   @GetMapping("/{id}/status-history")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<StatusHistory>>> getStatusHistory(
       @PathVariable String id) {
     List<StatusHistory> data = propertyService.findById(id).statusHistory();
@@ -246,12 +249,14 @@ public class PropertyController {
   }
 
   @GetMapping("/{id}/responsable")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<ResponsableResponse>> getResponsable(@PathVariable String id) {
     ResponsableResponse data = propertyService.getResponsable(id);
     return ResponseEntity.ok(responseFactory.success("Responsable retrieved", data));
   }
 
   @GetMapping("/owner/{ownerId}")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> findByOwner(
       @PathVariable String ownerId) {
     List<PropertyResponse> data = propertyService.findByOwner(ownerId);
@@ -259,7 +264,7 @@ public class PropertyController {
   }
 
   @PatchMapping("/{id}/location")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> updateLocation(
       @PathVariable String id,
       @Valid @RequestBody UpdateLocationRequest request,
@@ -276,7 +281,7 @@ public class PropertyController {
 
   // REINCORPORATE - Your feature (US-59 relist)
   @PostMapping("/{id}/reincorporate")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'create')")
   public ResponseEntity<ApiResponse<PropertyResponse>> reincorporate(
       @PathVariable String id,
       @RequestHeader("X-Auth-User-Id") String adminId,
@@ -290,7 +295,7 @@ public class PropertyController {
 
   // RETIRAR - Their feature (track why listing got down) + Your feature integration
   @PostMapping("/{id}/retirar")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT')")
+  @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<PropertyResponse>> retireProperty(
       @PathVariable String id,
       @Valid @RequestBody RetirePropertyRequest request,
@@ -309,7 +314,7 @@ public class PropertyController {
   }
 
   @GetMapping("/filtrar")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> filterByBuscador(
       @RequestParam("buscador_id") String buscadorId) {
     List<PropertyResponse> suggestions = propertyService.findSuggestedProperties(buscadorId);
@@ -323,7 +328,7 @@ public class PropertyController {
   }
 
   @GetMapping("/reporte-gerencial")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<
           ApiResponse<com.inmobiliaria.property_service.dto.response.InventoryReportResponse>>
       getInventoryReport(
@@ -345,7 +350,7 @@ public class PropertyController {
    * @return InventoryMetricsResponse con todas las métricas calculadas
    */
   @GetMapping("/metrics/inventory")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetrics() {
     InventoryMetricsResponse metrics =
         propertyMetricsService.calculateInventoryMetrics(null, null, null);
@@ -359,7 +364,7 @@ public class PropertyController {
    * @return InventoryMetricsResponse filtrada por tipo de operación
    */
   @GetMapping("/metrics/inventory/operation/{operationType}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByOperationType(
       @PathVariable String operationType) {
     InventoryMetricsResponse metrics =
@@ -375,7 +380,7 @@ public class PropertyController {
    * @return InventoryMetricsResponse filtrada por zona
    */
   @GetMapping("/metrics/inventory/zone/{zone}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByZone(
       @PathVariable String zone) {
     InventoryMetricsResponse metrics =
@@ -391,7 +396,7 @@ public class PropertyController {
    * @return InventoryMetricsResponse filtrada por tipo
    */
   @GetMapping("/metrics/inventory/type/{propertyType}")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByPropertyType(
       @PathVariable String propertyType) {
     InventoryMetricsResponse metrics =
@@ -409,7 +414,7 @@ public class PropertyController {
    * @return InventoryMetricsResponse con todos los filtros aplicados
    */
   @GetMapping("/metrics/inventory/filtered")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsFiltered(
       @RequestParam(required = false) String operationType,
       @RequestParam(required = false) String zone,
@@ -420,7 +425,7 @@ public class PropertyController {
   }
 
   @PostMapping("/{id}/generate-pdf")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<byte[]> generatePdf(
       @PathVariable String id, @RequestHeader("X-Auth-User-Id") String adminId) throws Exception {
     byte[] pdfBytes = propertyService.generatePdf(id, adminId);
@@ -431,7 +436,7 @@ public class PropertyController {
   }
 
   @PostMapping("/{id}/send-pdf")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<Void>> sendPdf(
       @PathVariable String id,
       @Valid @RequestBody SendPdfEmailRequest request,

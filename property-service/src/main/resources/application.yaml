@@ -47,3 +47,11 @@ minio:
     bucket: documents
   presigned:
     expiry-minutes: 15
+
+access-control:
+  service:
+    url: ${ACCESS_CONTROL_SERVICE_URL:}
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+

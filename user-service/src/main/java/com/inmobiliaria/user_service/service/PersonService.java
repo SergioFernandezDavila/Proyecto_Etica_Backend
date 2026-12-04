@@ -1,7 +1,15 @@
 package com.inmobiliaria.user_service.service;
 
 import com.inmobiliaria.user_service.client.AccessControlClient;
-import com.inmobiliaria.user_service.domain.*;
+import com.inmobiliaria.user_service.domain.AdminDocument;
+import com.inmobiliaria.user_service.domain.AuditEntry;
+import com.inmobiliaria.user_service.domain.AuditLogDocument;
+import com.inmobiliaria.user_service.domain.EmployeeDocument;
+import com.inmobiliaria.user_service.domain.InterestedClientDocument;
+import com.inmobiliaria.user_service.domain.OwnerDocument;
+import com.inmobiliaria.user_service.domain.PersonDocument;
+import com.inmobiliaria.user_service.domain.PersonPreferences;
+import com.inmobiliaria.user_service.domain.PersonType;
 import com.inmobiliaria.user_service.dto.request.CreateInterestedClientRequest;
 import com.inmobiliaria.user_service.dto.request.CreatePersonRequest;
 import com.inmobiliaria.user_service.dto.request.SearchPreferencesRequest;
@@ -15,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -347,22 +356,78 @@ public class PersonService {
     return update(person.getId(), request);
   }
 
+  private static final Set<String> SYSTEM_ROLE_IDS =
+      Set.of("rol_admin", "rol_agent", "rol_owner", "rol_interested_client");
+
   public PersonResponse assignRoles(String id, List<String> roleIds, boolean isCustom) {
     PersonDocument person =
         personRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
 
-    boolean validRoles = accessControlClient.validateRoleIds(roleIds);
-    if (!validRoles) {
-      throw new ResourceNotFoundException("One or more role IDs are invalid");
+    if (roleIds != null && !roleIds.isEmpty()) {
+      boolean validRoles = accessControlClient.validateRoleIds(roleIds);
+      if (!validRoles) {
+        throw new ResourceNotFoundException("One or more role IDs are invalid");
+      }
     }
 
+    boolean computedCustom =
+        isCustom
+            || (roleIds != null
+                && roleIds.stream().anyMatch(roleId -> !SYSTEM_ROLE_IDS.contains(roleId)));
+
+    List<AuditEntry.FieldChange> changes = new ArrayList<>();
+    changes.add(
+        AuditEntry.FieldChange.builder()
+            .field("roleIds")
+            .oldValue(person.getRoleIds() != null ? person.getRoleIds().toString() : "[]")
+            .newValue(roleIds != null ? roleIds.toString() : "[]")
+            .build());
+    changes.add(
+        AuditEntry.FieldChange.builder()
+            .field("customRole")
+            .oldValue(String.valueOf(person.isCustomRole()))
+            .newValue(String.valueOf(computedCustom))
+            .build());
+
+    String changedBy = getCurrentUserId();
+    auditLogRepository.save(
+        AuditLogDocument.builder()
+            .timestamp(Instant.now())
+            .changedBy(changedBy)
+            .action("ROLES_ASSIGNED")
+            .personId(person.getId())
+            .personName(person.getFullName())
+            .personType(person.getPersonType() != null ? person.getPersonType().name() : "UNKNOWN")
+            .changes(changes)
+            .build());
+
+    AuditEntry entry =
+        AuditEntry.builder().changedAt(Instant.now()).changedBy(changedBy).changes(changes).build();
+
+    if (person.getAuditLog() == null) {
+      person.setAuditLog(new ArrayList<>());
+    }
+    person.getAuditLog().add(entry);
+
     person.setRoleIds(roleIds);
-    person.setCustomRole(isCustom);
+    person.setCustomRole(computedCustom);
     person.setUpdatedAt(Instant.now());
 
     return mapToResponse(personRepository.save(person));
+  }
+
+  public PersonResponse assignRolesByAuthUserId(
+      String authUserId, List<String> roleIds, boolean isCustom) {
+    PersonDocument person =
+        personRepository
+            .findByAuthUserId(authUserId)
+            .orElseThrow(
+                () ->
+                    new ResourceNotFoundException(
+                        "Person not found with authUserId: " + authUserId));
+    return assignRoles(person.getId(), roleIds, isCustom);
   }
 
   public void deleteById(String id) {

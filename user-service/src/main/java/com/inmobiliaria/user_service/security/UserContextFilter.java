@@ -27,10 +27,11 @@ public class UserContextFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     String userId = request.getHeader("X-Auth-User-Id");
     String rolesHeader = request.getHeader("X-Auth-Roles");
+    String serviceName = request.getHeader("X-Service-Name");
 
-    // LOG PARA DEBUG
     logger.debug("X-Auth-User-Id: {}", userId);
     logger.debug("X-Auth-Roles raw: {}", rolesHeader);
+    logger.debug("X-Service-Name: {}", serviceName);
 
     if (userId != null && rolesHeader != null) {
       String cleanRoles = rolesHeader.replace("[", "").replace("]", "").replace(" ", "");
@@ -40,7 +41,14 @@ public class UserContextFilter extends OncePerRequestFilter {
         List<SimpleGrantedAuthority> authorities =
             Arrays.stream(cleanRoles.split(","))
                 .filter(role -> !role.isEmpty())
-                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.trim().toUpperCase()))
+                .map(
+                    role -> {
+                      String formattedRole = role.trim().toUpperCase();
+                      if (!formattedRole.startsWith("ROLE_")) {
+                        formattedRole = "ROLE_" + formattedRole;
+                      }
+                      return new SimpleGrantedAuthority(formattedRole);
+                    })
                 .collect(Collectors.toList());
 
         logger.debug("Authorities created: {}", authorities);
@@ -49,7 +57,16 @@ public class UserContextFilter extends OncePerRequestFilter {
             new UsernamePasswordAuthenticationToken(userId, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
       }
+    } else if ("identity-service".equals(serviceName)
+        || "visit-calendar-service".equals(serviceName)) {
+      List<SimpleGrantedAuthority> authorities =
+          List.of(
+              new SimpleGrantedAuthority("ROLE_SYSTEM"), new SimpleGrantedAuthority("ROLE_ADMIN"));
+      UsernamePasswordAuthenticationToken authentication =
+          new UsernamePasswordAuthenticationToken(serviceName, null, authorities);
+      SecurityContextHolder.getContext().setAuthentication(authentication);
     }
+
     filterChain.doFilter(request, response);
   }
 }

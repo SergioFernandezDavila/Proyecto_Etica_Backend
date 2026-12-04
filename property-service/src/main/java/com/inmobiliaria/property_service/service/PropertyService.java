@@ -15,6 +15,8 @@ import com.inmobiliaria.property_service.exception.ValidationException;
 import com.inmobiliaria.property_service.repository.AuditLogRepository;
 import com.inmobiliaria.property_service.repository.PropertyRepository;
 import com.inmobiliaria.property_service.security.Auditable;
+import com.inmobiliaria.property_service.security.PermissionEvaluatorService;
+import com.inmobiliaria.property_service.security.ScopeType;
 import com.inmobiliaria.property_service.util.QRCodeGenerator;
 import io.minio.GetObjectArgs;
 import io.minio.MinioClient;
@@ -23,6 +25,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -44,8 +47,51 @@ public class PropertyService {
   private final NotificationClient notificationClient;
   private final AuditLogRepository auditLogRepository;
   private final MinioClient minioClient;
+  private final PermissionEvaluatorService permissionEvaluator;
 
-  /** Búsqueda avanzada con filtros dinámicos y seguridad por rol. */
+  @Value("${app.frontend-url:http://localhost:5173}")
+  private String frontendUrl;
+
+  private void enforcePropertyScope(PropertyDocument property, String action, String userId) {
+    if (permissionEvaluator.isInternalCall()) {
+      return;
+    }
+
+    ScopeType scope = permissionEvaluator.getScope("properties", action);
+
+    switch (scope) {
+      case NONE ->
+          throw new AccessDeniedException(
+              "No tiene permisos para realizar esta acción sobre inmuebles.");
+      case ANY -> {
+        // Acceso sin restricción de pertenencia
+      }
+      case ASSIGNED -> {
+        if (userId == null || !userId.equals(property.getAssignedAgentId())) {
+          throw new AccessDeniedException(
+              "Solo puede operar sobre inmuebles asignados a su usuario.");
+        }
+      }
+      case OWN -> {
+        if (userId == null || !userId.equals(property.getOwnerId())) {
+          throw new AccessDeniedException("Solo puede operar sobre inmuebles de su propiedad.");
+        }
+      }
+      case MATCHED -> {
+        boolean isPublicOrIncluded =
+            property.getAccessPolicy() != null
+                && (property.getAccessPolicy().contains("PUBLIC")
+                    || (userId != null && property.getAccessPolicy().contains(userId)));
+        if (!"read".equalsIgnoreCase(action)
+            || (property.getStatus() != PropertyStatus.DISPONIBLE && !isPublicOrIncluded)) {
+          throw new AccessDeniedException(
+              "No tiene permisos para operar sobre este inmueble bajo alcance MATCHED.");
+        }
+      }
+    }
+  }
+
+  /** Búsqueda avanzada con filtros dinámicos y seguridad por alcance (ScopeType). */
   public Map<String, Object> findWithFilters(
       String title,
       String type,
@@ -63,6 +109,17 @@ public class PropertyService {
       String sortOrder,
       int page,
       int pageSize) {
+
+    ScopeType scope = permissionEvaluator.getScope("properties", "read");
+    if (scope == ScopeType.NONE) {
+      Map<String, Object> emptyResult = new LinkedHashMap<>();
+      emptyResult.put("data", List.of());
+      emptyResult.put("page", page);
+      emptyResult.put("pageSize", pageSize);
+      emptyResult.put("totalElements", 0L);
+      emptyResult.put("totalPages", 0);
+      return emptyResult;
+    }
 
     Query query = new Query();
     List<Criteria> filters = new ArrayList<>();
@@ -83,11 +140,9 @@ public class PropertyService {
       }
     } else {
       // DEFAULT: Hide VENDIDO properties from main listings unless explicitly requested
-      // ELIMINADO is already handled by the 'deleted' flag filter above
       filters.add(Criteria.where("status").ne(PropertyStatus.VENDIDO));
 
-      if (!roles.contains("ROLE_ADMIN") && !roles.contains("ROLE_AGENT")) {
-        // FOR CLIENTS: Only show relevant states
+      if (scope != ScopeType.ANY) {
         filters.add(
             Criteria.where("status")
                 .in(
@@ -125,27 +180,64 @@ public class PropertyService {
       filters.add(Criteria.where("assignedAgentId").is(agentId));
     }
 
-    // Seguridad: Si no es ADMIN, solo ve sus asignadas, las permitidas por política (PUBLIC por
-    // defecto) o cualquier propiedad disponible/en curso (HU: Visibilidad pública)
-    if (!roles.contains("ROLE_ADMIN")) {
-      Criteria securityCriteria =
-          new Criteria()
-              .orOperator(
-                  Criteria.where("assignedAgentId").is(currentUserId),
-                  Criteria.where("ownerId").is(currentUserId),
-                  Criteria.where("accessPolicy")
-                      .in(
-                          currentUserId,
-                          "ROLE_AGENT",
-                          "PUBLIC",
-                          "ROLE_USER",
-                          "rol_interested_client"),
-                  Criteria.where("status")
-                      .in(
-                          PropertyStatus.DISPONIBLE,
-                          PropertyStatus.RESERVADO,
-                          PropertyStatus.EN_NEGOCIACION));
-      filters.add(securityCriteria);
+    // 3. Aplicar ScopeType en la consulta
+    switch (scope) {
+      case ANY -> {
+        // No se agrega filtro de pertenencia
+      }
+      case ASSIGNED -> {
+        filters.add(Criteria.where("assignedAgentId").is(currentUserId));
+      }
+      case OWN -> {
+        filters.add(Criteria.where("ownerId").is(currentUserId));
+      }
+      case MATCHED -> {
+        filters.add(
+            Criteria.where("status")
+                .in(
+                    PropertyStatus.DISPONIBLE,
+                    PropertyStatus.RESERVADO,
+                    PropertyStatus.EN_NEGOCIACION));
+
+        UserClient.UserPreferenceResponse prefs = null;
+        if (currentUserId != null && !currentUserId.isBlank()) {
+          try {
+            prefs = userClient.getPersonPreferences(currentUserId);
+          } catch (Exception ex) {
+            log.warn("Could not fetch user preferences for {}: {}", currentUserId, ex.getMessage());
+          }
+        }
+
+        List<Criteria> matchedCriteriaList = new ArrayList<>();
+        if (prefs != null) {
+          if (prefs.preferredZones() != null && !prefs.preferredZones().isEmpty()) {
+            matchedCriteriaList.add(Criteria.where("zone").in(prefs.preferredZones()));
+          }
+          if (prefs.minRooms() != null || prefs.maxRooms() != null) {
+            Criteria roomsCrit = Criteria.where("rooms");
+            if (prefs.minRooms() != null) roomsCrit = roomsCrit.gte(prefs.minRooms());
+            if (prefs.maxRooms() != null) roomsCrit = roomsCrit.lte(prefs.maxRooms());
+            matchedCriteriaList.add(roomsCrit);
+          }
+          if (prefs.maxPrice() != null) {
+            matchedCriteriaList.add(Criteria.where("price").lte(prefs.maxPrice()));
+          }
+          if (prefs.preferredPropertyType() != null && !prefs.preferredPropertyType().isBlank()) {
+            matchedCriteriaList.add(Criteria.where("type").is(prefs.preferredPropertyType()));
+          }
+        }
+
+        Criteria policyCriteria = Criteria.where("accessPolicy").in("PUBLIC", currentUserId);
+
+        if (!matchedCriteriaList.isEmpty()) {
+          Criteria[] prefsArray = matchedCriteriaList.toArray(new Criteria[0]);
+          filters.add(
+              new Criteria().orOperator(new Criteria().andOperator(prefsArray), policyCriteria));
+        } else {
+          filters.add(policyCriteria);
+        }
+      }
+      default -> {}
     }
 
     if (!filters.isEmpty()) {
@@ -181,7 +273,7 @@ public class PropertyService {
     return result;
   }
 
-  @Auditable(action = "PROPERTY_UPDATE") // Los agentes también auditan su update
+  @Auditable(action = "PROPERTY_UPDATE")
   public PropertyResponse updatePropertyAsAgent(
       String id, AgentPropertyUpdateRequest request, String agentId) {
     PropertyDocument property =
@@ -189,13 +281,7 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
 
-    // Verify the agent is assigned to this property
-    boolean isAssignedAgent =
-        property.getAssignedAgentId() != null && property.getAssignedAgentId().equals(agentId);
-
-    if (!isAssignedAgent) {
-      throw new AccessDeniedException("You can only update properties assigned to you");
-    }
+    enforcePropertyScope(property, "update", agentId);
 
     // Update allowed fields (price is NOT included)
     property.setTitle(request.title());
@@ -211,7 +297,6 @@ public class PropertyService {
     }
 
     property.setUpdatedAt(Instant.now());
-    property.setCreatedBy(agentId);
 
     propertyRepository.save(property);
 
@@ -225,10 +310,15 @@ public class PropertyService {
   }
 
   public PropertyResponse findById(String id) {
-    return propertyRepository
-        .findById(id)
-        .map(this::mapToResponse)
-        .orElseThrow(() -> new ResourceNotFoundException("Inmueble no encontrado: " + id));
+    PropertyDocument doc =
+        propertyRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Inmueble no encontrado: " + id));
+
+    String currentUserId = permissionEvaluator.getCurrentUserId();
+    enforcePropertyScope(doc, "read", currentUserId);
+
+    return mapToResponse(doc);
   }
 
   public ResponsableResponse getResponsable(String propertyId) {
@@ -288,7 +378,13 @@ public class PropertyService {
 
   @Auditable(action = "PRICE_UPDATE")
   public PropertyResponse updatePrice(String id, Double newPrice, String adminId) {
-    PropertyDocument prop = propertyRepository.findById(id).orElseThrow();
+    PropertyDocument prop =
+        propertyRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
+
+    enforcePropertyScope(prop, "update", adminId);
+
     prop.getPriceHistory().add(new PriceHistory(prop.getPrice(), newPrice, Instant.now(), adminId));
     prop.setPrice(newPrice);
     return mapToResponse(propertyRepository.save(prop));
@@ -296,7 +392,13 @@ public class PropertyService {
 
   @Auditable(action = "AGENT_ASSIGN")
   public PropertyResponse assignAgent(String id, AssignAgentRequest request, String adminId) {
-    PropertyDocument prop = propertyRepository.findById(id).orElseThrow();
+    PropertyDocument prop =
+        propertyRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
+
+    enforcePropertyScope(prop, "update", adminId);
+
     var agent = identityClient.findById(request.agentId());
     if (agent == null || !"ACTIVE".equals(agent.status()))
       throw new RuntimeException("Agente inactivo");
@@ -339,6 +441,8 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
 
+    enforcePropertyScope(prop, "update", adminId);
+
     // Optional: Validate owner exists in identity service
     try {
       var owner = identityClient.findById(ownerId);
@@ -370,14 +474,7 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
 
-    // Validar permisos (Admin o Agente asignado)
-    boolean isAdmin = roles.contains("ROLE_ADMIN");
-    boolean isAssignedAgent = userId.equals(property.getAssignedAgentId());
-
-    if (!isAdmin && !isAssignedAgent) {
-      throw new AccessDeniedException(
-          "No tiene permisos para actualizar la ubicación de este inmueble");
-    }
+    enforcePropertyScope(property, "update", userId);
 
     property.setLatitude(request.latitude());
     property.setLongitude(request.longitude());
@@ -391,6 +488,10 @@ public class PropertyService {
         propertyRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Inmueble no encontrado"));
+
+    String currentUserId = permissionEvaluator.getCurrentUserId();
+    enforcePropertyScope(prop, "update", currentUserId);
+
     prop.setOperationType(newType);
     prop.setUpdatedAt(Instant.now());
     return mapToResponse(propertyRepository.save(prop));
@@ -499,6 +600,8 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Inmueble no encontrado: " + id));
 
+    enforcePropertyScope(property, "delete", adminId);
+
     if (property.getStatus() == PropertyStatus.VENDIDO) {
       throw new ValidationException(
           "No se puede eliminar un inmueble que ya ha sido VENDIDO por integridad de datos.");
@@ -522,12 +625,7 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
 
-    boolean isAdmin = roles.contains("ROLE_ADMIN");
-    boolean isAssignedAgent =
-        property.getAssignedAgentId() != null && property.getAssignedAgentId().equals(userId);
-    if (!isAdmin && !isAssignedAgent) {
-      throw new AccessDeniedException("No tiene permisos para retirar este inmueble.");
-    }
+    enforcePropertyScope(property, "delete", userId);
 
     // Validación de estado previo
     if (property.getStatus() == PropertyStatus.VENDIDO
@@ -586,8 +684,11 @@ public class PropertyService {
           "No se puede cambiar el estado a RETIRADO a través de este endpoint. Use el endpoint específico /retirar con motivo.");
     }
 
-    boolean isAdmin = roles.contains("ROLE_ADMIN");
-    boolean isAssignedAgent = currentUserId.equals(prop.getAssignedAgentId());
+    enforcePropertyScope(prop, "update", currentUserId);
+
+    boolean isAdmin =
+        permissionEvaluator.getScope("properties", "update") == ScopeType.ANY
+            || roles.contains("ROLE_ADMIN");
 
     // --- Restriction: Business states must be driven by Operations ---
     if (!isInternal && !isAdmin) {
@@ -599,11 +700,6 @@ public class PropertyService {
                 + targetStatus
                 + " solo puede ser asignado a través del módulo de Operaciones.");
       }
-    }
-
-    // --- PA3: Validación de permisos y transiciones críticas ---
-    if (!isAdmin && !isAssignedAgent && !isInternal) {
-      throw new AccessDeniedException("No autorizado para modificar esta propiedad.");
     }
 
     // Bloquear cualquier reversión de un estado "VENDIDO" (Terminal y definitivo)
@@ -696,6 +792,8 @@ public class PropertyService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + id));
 
+    enforcePropertyScope(property, "update", adminId);
+
     Double currentPrice = property.getPrice();
 
     property.setTitle(request.title());
@@ -711,7 +809,6 @@ public class PropertyService {
     }
 
     property.setUpdatedAt(Instant.now());
-    property.setCreatedBy(adminId);
 
     propertyRepository.save(property);
 
@@ -1017,18 +1114,24 @@ public class PropertyService {
   }
 
   private byte[] generatePdfBytes(PropertyDocument property) throws Exception {
-    String publicUrl = "http://localhost:5173/properties?selectedId=" + property.getId();
+    String publicUrl = frontendUrl + "/properties?selectedId=" + property.getId();
     String qrBase64 = QRCodeGenerator.generateQRCodeBase64(publicUrl, 200, 200);
 
-    String mainImageUrl =
-        property.getImages().stream()
-            .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
-            .map(img -> img.getPublicUrl())
-            .findFirst()
-            .orElse(
-                property.getImageUrls() != null && !property.getImageUrls().isEmpty()
-                    ? property.getImageUrls().get(0)
-                    : null);
+    String mainImageUrl = null;
+    if (property.getImages() != null && !property.getImages().isEmpty()) {
+      mainImageUrl =
+          property.getImages().stream()
+              .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
+              .map(img -> img.getPublicUrl())
+              .findFirst()
+              .orElse(null);
+    }
+
+    if (mainImageUrl == null
+        && property.getImageUrls() != null
+        && !property.getImageUrls().isEmpty()) {
+      mainImageUrl = property.getImageUrls().get(0);
+    }
 
     String mainImageBase64 = null;
     if (mainImageUrl != null) {
