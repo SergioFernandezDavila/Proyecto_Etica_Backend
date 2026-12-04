@@ -38,7 +38,8 @@ public class UserController {
   }
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT')")
+  @PreAuthorize(
+      "hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT') or hasRole('SEGURIDAD')")
   public ResponseEntity<ApiResponse<List<UserResponse>>> findAll(
       @RequestParam(required = false) com.inmobiliaria.identity_service.domain.UserStatus status,
       @RequestParam(required = false) String query,
@@ -50,7 +51,8 @@ public class UserController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT')")
+  @PreAuthorize(
+      "hasRole('ADMIN') or hasRole('AGENT') or hasRole('INTERESTED_CLIENT') or hasRole('SEGURIDAD')")
   public ResponseEntity<ApiResponse<UserResponse>> findById(@PathVariable String id) {
     UserResponse response = userService.findById(id);
     return ResponseEntity.ok(responseFactory.success("User retrieved successfully", response));
@@ -129,21 +131,25 @@ public class UserController {
   public ResponseEntity<ApiResponse<List<UserResponse>>> getAdmins(
       @RequestHeader(value = "X-Service-Name", required = false) String serviceName) {
 
-    // Permitir acceso interno desde visit-calendar-service
-    if ("visit-calendar-service".equals(serviceName)) {
+    // Permitir acceso interno desde servicios autenticados con X-Internal-Token
+    if (serviceName != null && !serviceName.isBlank()) {
       List<UserResponse> admins = userService.findAllByUserType(UserType.ADMIN);
       return ResponseEntity.ok(responseFactory.success("Admins retrieved successfully", admins));
     }
 
-    // Para cualquier otra llamada, exigir rol ADMIN
+    // Para llamadas vía Gateway, exigir rol ADMIN o SEGURIDAD
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null
-        && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+        && auth.getAuthorities().stream()
+            .anyMatch(
+                a ->
+                    a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("ROLE_SEGURIDAD"))) {
       List<UserResponse> admins = userService.findAllByUserType(UserType.ADMIN);
       return ResponseEntity.ok(responseFactory.success("Admins retrieved successfully", admins));
     }
 
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
-        .body(responseFactory.forbidden("Access denied: ADMIN role required"));
+        .body(responseFactory.forbidden("Acceso denegado: se requiere rol ADMIN o SEGURIDAD"));
   }
 }

@@ -377,7 +377,8 @@ public class RoleService {
       return;
     }
 
-    // Regla 3: El rol ADMIN no puede ser degradado ni despojado de los permisos centrales
+    // Regla 3: Los roles ADMIN y SEGURIDAD no pueden ser degradados ni despojado de sus
+    // permisos centrales
     if (targetRole != null && "ADMIN".equalsIgnoreCase(targetRole.getCode())) {
       boolean hasUsersAccess =
           newPermissions.stream()
@@ -395,6 +396,19 @@ public class RoleService {
       if (!hasUsersAccess || !hasAuditAccess) {
         throw new ValidationException(
             "Regla de seguridad: El rol ADMIN no puede ser degradado ni despojado de los permisos centrales de seguridad, usuarios y auditoría.");
+      }
+    }
+
+    if (targetRole != null && "SEGURIDAD".equalsIgnoreCase(targetRole.getCode())) {
+      boolean hasAuditAccess =
+          newPermissions.stream()
+              .anyMatch(
+                  p ->
+                      "audit".equalsIgnoreCase(p.getResource())
+                          && "read".equalsIgnoreCase(p.getAction()));
+      if (!hasAuditAccess) {
+        throw new ValidationException(
+            "Regla de seguridad: El rol SEGURIDAD no puede ser despojado del permiso central de lectura de auditoría.");
       }
     }
 
@@ -617,6 +631,53 @@ public class RoleService {
         roleRepository.save(client);
 
         log.info("Default roles seeded successfully.");
+      }
+
+      if (roleRepository.findByCode("SEGURIDAD").isEmpty()) {
+        List<PermissionEntry> securityPerms =
+            List.of(
+                PermissionEntry.builder()
+                    .resource("audit")
+                    .action("read")
+                    .scope(ScopeType.ANY)
+                    .accessType(AccessType.MAC)
+                    .build(),
+                PermissionEntry.builder()
+                    .resource("reports")
+                    .action("read")
+                    .scope(ScopeType.ANY)
+                    .accessType(AccessType.MAC)
+                    .build(),
+                PermissionEntry.builder()
+                    .resource("users")
+                    .action("read")
+                    .scope(ScopeType.ANY)
+                    .accessType(AccessType.MAC)
+                    .build(),
+                PermissionEntry.builder()
+                    .resource("notifications")
+                    .action("read")
+                    .scope(ScopeType.ANY)
+                    .accessType(AccessType.MAC)
+                    .build());
+
+        RoleDocument securityRole =
+            RoleDocument.builder()
+                .id("rol_seguridad")
+                .code("SEGURIDAD")
+                .name("Oficial de Seguridad")
+                .description(
+                    "Rol independiente encargado de auditoría, verificación de integridad, alertas y supervisión de seguridad (MAC)")
+                .type(RoleType.SYSTEM)
+                .active(true)
+                .permissions(securityPerms)
+                .version(1)
+                .build();
+        securityRole.setCreatedAt(Instant.now());
+        securityRole.setUpdatedAt(Instant.now());
+        securityRole.setCreatedBy("system");
+        roleRepository.save(securityRole);
+        log.info("SEGURIDAD role seeded successfully.");
       }
     } catch (Exception e) {
       log.warn("Default role seeding skipped: {}", e.getMessage());

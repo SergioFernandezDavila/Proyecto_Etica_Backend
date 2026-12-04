@@ -10,6 +10,15 @@ spring:
   cache:
     type: caffeine
 
+app:
+  internal:
+    token: ${INTERNAL_TOKEN:inmob-internal-secret-token-2026-change-in-prod}
+  audit:
+    hmac-secret: ${AUDIT_HMAC_SECRET:inmob-audit-hmac-secret-key-2026-change-in-prod}
+    alert:
+      failure-threshold: ${AUDIT_ALERT_FAILURE_THRESHOLD:3}
+      window-minutes: ${AUDIT_ALERT_WINDOW_MINUTES:10}
+
 management:
   endpoints:
     web:
