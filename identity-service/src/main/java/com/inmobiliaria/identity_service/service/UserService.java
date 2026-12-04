@@ -13,9 +13,9 @@ import com.inmobiliaria.identity_service.dto.request.AssignRoleRequest;
 import com.inmobiliaria.identity_service.dto.request.CreateUserRequest;
 import com.inmobiliaria.identity_service.dto.request.UpdateUserRequest;
 import com.inmobiliaria.identity_service.dto.response.UserResponse;
-import com.inmobiliaria.identity_service.exception.AccessDeniedException;
 import com.inmobiliaria.identity_service.exception.ResourceAlreadyExistsException;
 import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
+import com.inmobiliaria.identity_service.exception.UnauthorizedException;
 import com.inmobiliaria.identity_service.repository.UserRepository;
 import com.inmobiliaria.identity_service.security.Auditable;
 import com.inmobiliaria.identity_service.security.PasswordPolicyValidator;
@@ -58,28 +58,13 @@ public class UserService {
             .map(role -> role.replace("ROLE_", ""))
             .toList();
 
-    if (!currentRoles.contains("ADMIN") && currentRoles.contains("AGENT")) {
+    if (currentRoles.contains("AGENT")) {
       if (request.userType() != UserType.INTERESTED_CLIENT
           && request.userType() != UserType.OWNER) {
-        throw new AccessDeniedException(
-            "Los agentes solo pueden crear usuarios OWNER o INTERESTED_CLIENT.");
+        throw new UnauthorizedException("Agents can only create INTERESTED_CLIENT users");
       }
       if (request.assignedAgentId() == null || !request.assignedAgentId().equals(currentUserId)) {
-        throw new AccessDeniedException(
-            "Solo puede asignar clientes o propietarios a usted mismo.");
-      }
-      if (request.roleIds() != null && !request.roleIds().isEmpty()) {
-        List<String> targetRoleCodes = roleClientService.resolveRoleCodes(request.roleIds());
-        boolean hasPrivilegedRole =
-            targetRoleCodes.stream()
-                .anyMatch(
-                    code ->
-                        !"OWNER".equalsIgnoreCase(code)
-                            && !"INTERESTED_CLIENT".equalsIgnoreCase(code));
-        if (hasPrivilegedRole) {
-          throw new AccessDeniedException(
-              "Solo un administrador puede otorgar roles administrativos, de seguridad o de agente.");
-        }
+        throw new UnauthorizedException("You can only assign clients to yourself");
       }
     }
     String normalizedEmail = request.email().trim().toLowerCase();
@@ -311,7 +296,7 @@ public class UserService {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     String currentUserId = (auth != null) ? auth.getName() : null;
     if (currentUserId != null && currentUserId.equals(userId)) {
-      throw new AccessDeniedException(
+      throw new UnauthorizedException(
           "Regla de seguridad: Un usuario no puede auto-asignarse o modificar sus propios roles.");
     }
 
@@ -334,6 +319,16 @@ public class UserService {
           userId,
           e.getMessage());
     }
+
+    auditService.record(
+        AuditLog.builder()
+            .action("USER_ROLE_ASSIGN")
+            .userId(user.getId())
+            .userEmail(user.getEmailNormalized())
+            .performedBy(currentUserId)
+            .details("Roles actualizados para el usuario: " + request.roleIds())
+            .status("SUCCESS")
+            .build());
 
     return toResponse(saved);
   }
@@ -527,7 +522,7 @@ public class UserService {
   private PersonType mapToPersonType(UserType userType) {
     return switch (userType) {
       case ADMIN -> PersonType.ADMIN;
-      case EMPLOYEE, SEGURIDAD -> PersonType.EMPLOYEE;
+      case EMPLOYEE -> PersonType.EMPLOYEE;
       case OWNER -> PersonType.OWNER;
       case INTERESTED_CLIENT -> PersonType.INTERESTED_CLIENT;
     };

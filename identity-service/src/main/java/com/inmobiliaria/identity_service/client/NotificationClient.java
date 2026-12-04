@@ -1,7 +1,5 @@
 package com.inmobiliaria.identity_service.client;
 
-import java.util.List;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,9 +16,6 @@ public interface NotificationClient {
 
   @PostMapping("/notifications/mfa")
   void sendMfaEmail(@RequestBody MfaEmailRequest request);
-
-  @PostMapping("/notifications/in-app")
-  void sendInAppNotification(@RequestBody InAppNotificationRequest request);
 
   @Data
   @Builder
@@ -40,19 +35,5 @@ public interface NotificationClient {
     private String to;
     private String fullName;
     private String code;
-  }
-
-  @Data
-  @Builder
-  @NoArgsConstructor
-  @AllArgsConstructor
-  class InAppNotificationRequest {
-    private String recipientId;
-    private String type;
-    private String interactionType;
-    private List<String> involvedUserIds;
-    private String subject;
-    private String content;
-    private Map<String, Object> details;
   }
 }

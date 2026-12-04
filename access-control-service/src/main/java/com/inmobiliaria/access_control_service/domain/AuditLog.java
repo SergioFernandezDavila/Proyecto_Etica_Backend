@@ -24,8 +24,4 @@ public class AuditLog {
   private Instant timestamp;
   private String details;
   private String ipAddress;
-  private String status; // SUCCESS / FAILURE
-  private Long sequenceNumber;
-  private String previousHash;
-  private String hash;
 }

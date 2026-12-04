@@ -1,19 +1,19 @@
 package com.inmobiliaria.access_control_service.controller;
 
 import com.inmobiliaria.access_control_service.domain.AuditLog;
-import com.inmobiliaria.access_control_service.domain.SecurityAlert;
 import com.inmobiliaria.access_control_service.dto.response.ApiResponse;
-import com.inmobiliaria.access_control_service.dto.response.AuditIntegrityResponse;
 import com.inmobiliaria.access_control_service.dto.response.ResponseFactory;
-import com.inmobiliaria.access_control_service.service.AuditService;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,16 +26,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuditController {
 
-  private final AuditService auditService;
+  private final MongoTemplate mongoTemplate;
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN') or hasRole('SEGURIDAD')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<List<AuditLog>>> getAuditLogs(
       @RequestParam(required = false) String roleId,
       @RequestParam(required = false) String roleCode,
       @RequestParam(required = false) String action,
-      @RequestParam(required = false) String status,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -43,47 +42,35 @@ public class AuditController {
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int pageSize) {
 
-    Page<AuditLog> logsPage =
-        auditService.findLogs(roleId, roleCode, action, status, from, to, page, pageSize);
+    Query query = new Query();
+    if (roleId != null && !roleId.isBlank()) {
+      query.addCriteria(Criteria.where("roleId").is(roleId));
+    }
+    if (roleCode != null && !roleCode.isBlank()) {
+      query.addCriteria(Criteria.where("roleCode").is(roleCode));
+    }
+    if (action != null && !action.isBlank()) {
+      query.addCriteria(Criteria.where("action").is(action));
+    }
+
+    if (from != null || to != null) {
+      Criteria dateCriteria = Criteria.where("timestamp");
+      if (from != null) {
+        dateCriteria.gte(from);
+      }
+      if (to != null) {
+        dateCriteria.lte(to);
+      }
+      query.addCriteria(dateCriteria);
+    }
+
+    long total = mongoTemplate.count(query, AuditLog.class);
+    query.with(PageRequest.of(page, pageSize, Sort.by(Sort.Direction.DESC, "timestamp")));
+
+    List<AuditLog> logs = mongoTemplate.find(query, AuditLog.class);
+    Page<AuditLog> logsPage = new PageImpl<>(logs, PageRequest.of(page, pageSize), total);
 
     return ResponseEntity.ok(
         responseFactory.paginated("Access control audit logs retrieved", logsPage));
-  }
-
-  @GetMapping("/verify")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('SEGURIDAD')")
-  public ResponseEntity<ApiResponse<AuditIntegrityResponse>> verifyIntegrity() {
-    AuditIntegrityResponse integrity = auditService.verifyIntegrity();
-    return ResponseEntity.ok(responseFactory.success(integrity.message(), integrity));
-  }
-
-  @GetMapping("/export")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('SEGURIDAD')")
-  public ResponseEntity<byte[]> exportCsv(
-      @RequestParam(required = false) String roleId,
-      @RequestParam(required = false) String roleCode,
-      @RequestParam(required = false) String action,
-      @RequestParam(required = false) String status,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-          Instant from,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-          Instant to) {
-
-    byte[] csvBytes = auditService.exportCsv(roleId, roleCode, action, status, from, to);
-    return ResponseEntity.ok()
-        .header(
-            HttpHeaders.CONTENT_DISPOSITION,
-            "attachment; filename=\"access-control-audit-logs.csv\"")
-        .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-        .body(csvBytes);
-  }
-
-  @GetMapping("/alerts")
-  @PreAuthorize("hasRole('ADMIN') or hasRole('SEGURIDAD')")
-  public ResponseEntity<ApiResponse<List<SecurityAlert>>> getAlerts(
-      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int pageSize) {
-    Page<SecurityAlert> alertsPage = auditService.findAlerts(PageRequest.of(page, pageSize));
-    return ResponseEntity.ok(
-        responseFactory.paginated("Access control security alerts retrieved", alertsPage));
   }
 }
