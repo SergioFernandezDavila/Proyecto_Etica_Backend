@@ -357,7 +357,7 @@ public class PersonService {
   }
 
   private static final Set<String> SYSTEM_ROLE_IDS =
-      Set.of("rol_admin", "rol_agent", "rol_owner", "rol_interested_client");
+      Set.of("rol_admin", "rol_osi", "rol_agent", "rol_owner", "rol_interested_client");
 
   public PersonResponse assignRoles(String id, List<String> roleIds, boolean isCustom) {
     PersonDocument person =

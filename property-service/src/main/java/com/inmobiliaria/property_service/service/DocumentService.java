@@ -74,16 +74,7 @@ public class DocumentService {
             .findById(request.getPropertyId())
             .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 
-    String currentUserId = getCurrentUserId();
-    List<String> roles = getCurrentUserRoles();
-    boolean isAdmin = roles.contains("ROLE_ADMIN");
-    boolean isAssignedAgent =
-        property.getAssignedAgentId() != null
-            && property.getAssignedAgentId().equals(currentUserId);
-
-    if (!isAdmin && !isAssignedAgent) {
-      throw new AccessDeniedException("Permission denied");
-    }
+    enforceDocumentWritePermission(property);
 
     ensureDocumentsBucketExists();
     String objectKey =
@@ -124,6 +115,8 @@ public class DocumentService {
         propertyRepository
             .findById(request.getPropertyId())
             .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
+
+    enforceDocumentWritePermission(property);
 
     String expectedPrefix = "properties/" + request.getPropertyId() + "/";
     if (request.getObjectKey() == null
@@ -274,6 +267,19 @@ public class DocumentService {
       }
     }
     throw new ResourceNotFoundException("Document not found");
+  }
+
+  private void enforceDocumentWritePermission(PropertyDocument property) {
+    String currentUserId = getCurrentUserId();
+    List<String> roles = getCurrentUserRoles();
+    boolean isAdmin = roles.contains("ROLE_ADMIN");
+    boolean isAssignedAgent =
+        property.getAssignedAgentId() != null
+            && property.getAssignedAgentId().equals(currentUserId);
+
+    if (!isAdmin && !isAssignedAgent) {
+      throw new AccessDeniedException("Permission denied");
+    }
   }
 
   private void checkDocumentAccessPermission(PropertyDocument property, DocumentMetadata document) {

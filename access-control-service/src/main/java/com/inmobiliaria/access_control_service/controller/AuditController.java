@@ -35,6 +35,9 @@ public class AuditController {
       @RequestParam(required = false) String roleId,
       @RequestParam(required = false) String roleCode,
       @RequestParam(required = false) String action,
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String category,
+      @RequestParam(required = false) String performedBy,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -51,6 +54,15 @@ public class AuditController {
     }
     if (action != null && !action.isBlank()) {
       query.addCriteria(Criteria.where("action").is(action));
+    }
+    if (status != null && !status.isBlank()) {
+      query.addCriteria(Criteria.where("status").is(status.trim().toUpperCase()));
+    }
+    if (category != null && !category.isBlank()) {
+      query.addCriteria(Criteria.where("category").is(category.trim().toUpperCase()));
+    }
+    if (performedBy != null && !performedBy.isBlank()) {
+      query.addCriteria(Criteria.where("performedBy").is(performedBy));
     }
 
     if (from != null || to != null) {

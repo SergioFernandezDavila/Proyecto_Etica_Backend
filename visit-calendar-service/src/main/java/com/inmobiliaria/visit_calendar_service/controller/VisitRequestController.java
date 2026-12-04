@@ -106,7 +106,7 @@ public class VisitRequestController {
   @PatchMapping("/{id}/accept")
   public ResponseEntity<ApiResponse<VisitRequestResponse>> acceptRequest(
       @PathVariable String id,
-      @RequestHeader("X-Agent-Id") String agentId,
+      @RequestHeader("X-Auth-User-Id") String agentId,
       @RequestBody(required = false)
           com.inmobiliaria.visit_calendar_service.dto.VisitCalendarDTOs.AcceptVisitRequestDTO
               customTime) {
@@ -125,7 +125,7 @@ public class VisitRequestController {
    */
   @PatchMapping("/{id}/reject")
   public ResponseEntity<ApiResponse<VisitRequestResponse>> rejectRequest(
-      @PathVariable String id, @RequestHeader("X-Agent-Id") String agentId) {
+      @PathVariable String id, @RequestHeader("X-Auth-User-Id") String agentId) {
 
     VisitRequestResponse response = visitRequestService.rejectVisitRequest(id, agentId);
 

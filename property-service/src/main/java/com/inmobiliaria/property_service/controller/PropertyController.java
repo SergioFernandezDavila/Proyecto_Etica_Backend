@@ -59,7 +59,8 @@ public class PropertyController {
   // --- READ OPERATIONS ---
 
   @GetMapping("/agent/{agentId}")
-  @PreAuthorize("@perm.has('properties', 'read')")
+  @PreAuthorize(
+      "@perm.has('properties', 'read') and (hasRole('ADMIN') or #agentId == authentication.name)")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> findByAgent(
       @PathVariable String agentId) {
     List<PropertyResponse> data = propertyService.findByAgent(agentId);
@@ -256,7 +257,8 @@ public class PropertyController {
   }
 
   @GetMapping("/owner/{ownerId}")
-  @PreAuthorize("@perm.has('properties', 'read')")
+  @PreAuthorize(
+      "@perm.has('properties', 'read') and (hasAnyRole('ADMIN', 'AGENT') or #ownerId == authentication.name)")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> findByOwner(
       @PathVariable String ownerId) {
     List<PropertyResponse> data = propertyService.findByOwner(ownerId);
@@ -314,7 +316,8 @@ public class PropertyController {
   }
 
   @GetMapping("/filtrar")
-  @PreAuthorize("@perm.has('properties', 'read')")
+  @PreAuthorize(
+      "@perm.has('properties', 'read') and (hasAnyRole('ADMIN', 'AGENT') or #buscadorId == authentication.name)")
   public ResponseEntity<ApiResponse<List<PropertyResponse>>> filterByBuscador(
       @RequestParam("buscador_id") String buscadorId) {
     List<PropertyResponse> suggestions = propertyService.findSuggestedProperties(buscadorId);

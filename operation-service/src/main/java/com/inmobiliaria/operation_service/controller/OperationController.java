@@ -35,20 +35,28 @@ public class OperationController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<ApiResponse<OperationResponse>> getOperationById(@PathVariable String id) {
+  public ResponseEntity<ApiResponse<OperationResponse>> getOperationById(
+      @PathVariable String id,
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader(value = "X-Auth-Roles", required = false) String roles) {
     return ResponseEntity.ok(
-        responseFactory.success("Operation retrieved successfully", operationService.findById(id)));
+        responseFactory.success(
+            "Operation retrieved successfully", operationService.findById(id, userId, roles)));
   }
 
   @GetMapping("/property/{propertyId}")
   public ResponseEntity<ApiResponse<OperationResponse>> getOperationByPropertyId(
-      @PathVariable String propertyId) {
+      @PathVariable String propertyId,
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader(value = "X-Auth-Roles", required = false) String roles) {
     return ResponseEntity.ok(
         responseFactory.success(
-            "Operation retrieved successfully", operationService.findByPropertyId(propertyId)));
+            "Operation retrieved successfully",
+            operationService.findByPropertyId(propertyId, userId, roles)));
   }
 
   @PostMapping
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<OperationResponse>> createOperation(
       @Valid @RequestBody OperationRequest request,
       @RequestHeader("X-Auth-User-Id") String userId,
@@ -63,6 +71,7 @@ public class OperationController {
   }
 
   @PatchMapping("/{id}/status")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<OperationResponse>> updateStatus(
       @PathVariable String id,
       @RequestBody java.util.Map<String, String> body,
@@ -76,6 +85,7 @@ public class OperationController {
   }
 
   @PostMapping("/property/{propertyId}/sold/cancel")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<OperationResponse>> cancelSoldOperationForProperty(
       @PathVariable String propertyId,
       @RequestHeader("X-Auth-User-Id") String userId,

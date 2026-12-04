@@ -84,15 +84,16 @@ public class OperationService {
         .collect(Collectors.toList());
   }
 
-  public OperationResponse findById(String id) {
+  public OperationResponse findById(String id, String userId, String rolesHeader) {
     OperationDocument operation =
         operationRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Operation not found with id: " + id));
+    enforceOperationAccess(operation, userId, rolesHeader);
     return mapToResponse(operation);
   }
 
-  public OperationResponse findByPropertyId(String propertyId) {
+  public OperationResponse findByPropertyId(String propertyId, String userId, String rolesHeader) {
     OperationDocument operation =
         operationRepository
             .findFirstByPropertyIdOrderByCreatedAtDesc(propertyId)
@@ -100,7 +101,29 @@ public class OperationService {
                 () ->
                     new ResourceNotFoundException(
                         "No operation found for propertyId: " + propertyId));
+    enforceOperationAccess(operation, userId, rolesHeader);
     return mapToResponse(operation);
+  }
+
+  private void enforceOperationAccess(OperationDocument op, String userId, String rolesHeader) {
+    String clean =
+        rolesHeader != null
+            ? rolesHeader.replace("[", "").replace("]", "").replace(" ", "").toUpperCase()
+            : "";
+    boolean isAdmin =
+        Arrays.stream(clean.split(",")).anyMatch(r -> r.equals("ADMIN") || r.equals("ROLE_ADMIN"));
+    if (isAdmin) {
+      return;
+    }
+    boolean isParticipant =
+        userId != null
+            && (userId.equals(op.getAgentId())
+                || userId.equals(op.getOwnerId())
+                || userId.equals(op.getClientId()));
+    if (!isParticipant) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "No tiene permisos para acceder a esta operación.");
+    }
   }
 
   public OperationResponse create(OperationRequest request, String userId, String roles) {

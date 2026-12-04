@@ -29,7 +29,7 @@ logging:
     '[com.inmobiliaria.identity_service]': DEBUG
     org:
       springframework:
-        security: DEBUG
+        security: WARN
     com:
       inmobiliaria:
         identity_service:

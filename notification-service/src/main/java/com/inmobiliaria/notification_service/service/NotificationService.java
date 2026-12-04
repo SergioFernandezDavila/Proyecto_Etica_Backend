@@ -193,7 +193,7 @@ public class NotificationService {
                 Usuario: %s
                 Contraseña temporal: %s
 
-                Esta contraseña vence en 5 minutos y deberás cambiarla en tu primer ingreso.
+                Esta contraseña vence en 24 horas y deberás cambiarla en tu primer ingreso.
 
                 Saludos,
                 Equipo de soporte

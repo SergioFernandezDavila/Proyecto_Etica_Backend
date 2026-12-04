@@ -12,6 +12,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -46,7 +47,7 @@ public class AuthenticationFilter
   @Override
   public GatewayFilter apply(Config config) {
     return ((exchange, chain) -> {
-      if (exchange.getRequest().getMethod() == org.springframework.http.HttpMethod.OPTIONS) {
+      if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
         return chain.filter(exchange);
       }
       String path = exchange.getRequest().getURI().getPath();
@@ -61,8 +62,14 @@ public class AuthenticationFilter
                   httpHeaders -> {
                     httpHeaders.remove("X-Auth-User-Id");
                     httpHeaders.remove("X-Auth-Roles");
+                    httpHeaders.remove("X-Auth-User-Email");
+                    httpHeaders.remove("X-Auth-User-Name");
                     httpHeaders.remove("X-Service-Name");
                     httpHeaders.remove("X-Internal-Call");
+                    httpHeaders.remove("X-User-Id");
+                    httpHeaders.remove("X-User-Role");
+                    httpHeaders.remove("X-User-Name");
+                    httpHeaders.remove("X-Agent-Id");
                   })
               .build();
       exchange = exchange.mutate().request(sanitizedRequest).build();
@@ -87,23 +94,36 @@ public class AuthenticationFilter
           jwtUtil.validateToken(token);
           Claims claims = jwtUtil.getClaims(token);
 
+          // Bloquear tokens de alcance restringido (ej. 2FA_PRE_AUTH o PASSWORD_CHANGE_ONLY)
+          String scope = claims.get("scope", String.class);
+          if (scope != null && !scope.isBlank()) {
+            return onError(
+                exchange,
+                "Token scope is not authorized for this resource",
+                "FORBIDDEN",
+                HttpStatus.FORBIDDEN);
+          }
+
           Object rolesObj = claims.get("roles");
           String rolesString = "";
           if (rolesObj instanceof List<?> rolesList) {
             rolesString = String.join(",", rolesList.stream().map(Object::toString).toList());
           }
 
-          exchange =
+          String email = claims.get("email", String.class);
+
+          var requestBuilder =
               exchange
+                  .getRequest()
                   .mutate()
-                  .request(
-                      exchange
-                          .getRequest()
-                          .mutate()
-                          .header("X-Auth-User-Id", claims.getSubject())
-                          .header("X-Auth-Roles", rolesString)
-                          .build())
-                  .build();
+                  .header("X-Auth-User-Id", claims.getSubject())
+                  .header("X-Auth-Roles", rolesString);
+
+          if (email != null && !email.isBlank()) {
+            requestBuilder.header("X-Auth-User-Email", email);
+          }
+
+          exchange = exchange.mutate().request(requestBuilder.build()).build();
         } catch (Exception e) {
           log.warn("JWT Validation failed: {}", e.getMessage());
           return onError(

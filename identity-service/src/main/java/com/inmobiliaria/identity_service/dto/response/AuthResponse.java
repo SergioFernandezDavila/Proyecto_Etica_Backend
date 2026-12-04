@@ -8,9 +8,11 @@ public record AuthResponse(
     long expiresIn,
     boolean mustChangePassword,
     boolean requiresTwoFactor,
-    String preAuthToken) {
+    String preAuthToken,
+    Long passwordAgeDays,
+    Long daysUntilPasswordExpiration,
+    boolean passwordExpiringSoon) {
 
-  // Constructor para respuestas normales de login/refresh (6 parámetros)
   public AuthResponse(
       String userId,
       String accessToken,
@@ -18,18 +20,6 @@ public record AuthResponse(
       String tokenType,
       long expiresIn,
       boolean mustChangePassword) {
-    this(userId, accessToken, refreshToken, tokenType, expiresIn, mustChangePassword, false, null);
-  }
-
-  // Constructor secundario de 7 parámetros para compatibilidad
-  public AuthResponse(
-      String userId,
-      String accessToken,
-      String refreshToken,
-      String tokenType,
-      long expiresIn,
-      boolean mustChangePassword,
-      boolean requiresTwoFactor) {
     this(
         userId,
         accessToken,
@@ -37,12 +27,43 @@ public record AuthResponse(
         tokenType,
         expiresIn,
         mustChangePassword,
-        requiresTwoFactor,
-        null);
+        false,
+        null,
+        null,
+        null,
+        false);
   }
 
-  // Factoría estática para respuestas que requieren 2FA
+  public AuthResponse(
+      String userId,
+      String accessToken,
+      String refreshToken,
+      String tokenType,
+      long expiresIn,
+      boolean mustChangePassword,
+      Long passwordAgeDays,
+      Long daysUntilPasswordExpiration,
+      boolean passwordExpiringSoon) {
+    this(
+        userId,
+        accessToken,
+        refreshToken,
+        tokenType,
+        expiresIn,
+        mustChangePassword,
+        false,
+        null,
+        passwordAgeDays,
+        daysUntilPasswordExpiration,
+        passwordExpiringSoon);
+  }
+
   public static AuthResponse requires2fa(String preAuthToken) {
-    return new AuthResponse(null, null, null, "Bearer", 0L, false, true, preAuthToken);
+    return new AuthResponse(
+        null, null, null, "Bearer", 0L, false, true, preAuthToken, null, null, false);
+  }
+
+  public static AuthResponse requiresPasswordChange(String userId) {
+    return new AuthResponse(userId, null, null, "Bearer", 0L, true, false, null, null, 0L, true);
   }
 }

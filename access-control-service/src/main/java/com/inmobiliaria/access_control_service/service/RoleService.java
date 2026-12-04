@@ -166,6 +166,80 @@ public class RoleService {
     log.info("Rol con ID {} ({}) eliminado exitosamente", id, existing.getCode());
   }
 
+  @Auditable(
+      action = "PERMISSION_ASSIGN",
+      description = "Asignación individual de permiso a un rol")
+  @CacheEvict(
+      value = {"roles", "rolesMatrix"},
+      allEntries = true)
+  public RoleResponse assignPermission(String roleId, PermissionRequest request) {
+    RoleDocument existing = findDocumentById(roleId);
+
+    PermissionEntry newEntry =
+        PermissionEntry.builder()
+            .resource(request.resource().trim())
+            .action(request.action().trim())
+            .scope(request.scope())
+            .accessType(request.accessType() != null ? request.accessType() : AccessType.RBAC)
+            .build();
+
+    List<PermissionEntry> updated =
+        existing.getPermissions() != null
+            ? new ArrayList<>(existing.getPermissions())
+            : new ArrayList<>();
+
+    updated.removeIf(
+        p ->
+            p.getResource().equalsIgnoreCase(newEntry.getResource())
+                && p.getAction().equalsIgnoreCase(newEntry.getAction()));
+    updated.add(newEntry);
+
+    permissionCatalogService.validatePermissionsExist(List.of(newEntry));
+    validatePrivilegeEscalation(existing, updated);
+
+    existing.setPermissions(updated);
+    existing.setVersion(existing.getVersion() != null ? existing.getVersion() + 1 : 1);
+    existing.setUpdatedAt(Instant.now());
+
+    return toResponse(roleRepository.save(existing));
+  }
+
+  @Auditable(
+      action = "PERMISSION_REVOKE",
+      description = "Revocación individual de permiso de un rol")
+  @CacheEvict(
+      value = {"roles", "rolesMatrix"},
+      allEntries = true)
+  public RoleResponse revokePermission(
+      String roleId, String resource, String action, ScopeType scope) {
+    RoleDocument existing = findDocumentById(roleId);
+
+    List<PermissionEntry> updated =
+        existing.getPermissions() != null
+            ? new ArrayList<>(existing.getPermissions())
+            : new ArrayList<>();
+
+    boolean removed =
+        updated.removeIf(
+            p ->
+                p.getResource().equalsIgnoreCase(resource.trim())
+                    && p.getAction().equalsIgnoreCase(action.trim())
+                    && (scope == null || p.getScope() == scope));
+
+    if (!removed) {
+      throw new ResourceNotFoundException(
+          "Permission not found on role: " + resource + ":" + action);
+    }
+
+    validatePrivilegeEscalation(existing, updated);
+
+    existing.setPermissions(updated);
+    existing.setVersion(existing.getVersion() != null ? existing.getVersion() + 1 : 1);
+    existing.setUpdatedAt(Instant.now());
+
+    return toResponse(roleRepository.save(existing));
+  }
+
   @Cacheable("rolesMatrix")
   public RoleMatrixResponse getMatrix() {
     List<RoleMatrixResponse.ModuleInfo> modules =
@@ -460,12 +534,14 @@ public class RoleService {
 
         List<PermissionEntry> callerPermissions = findPermissionsByRoleCodes(userRoles);
         for (PermissionEntry reqPerm : newPermissions) {
+          int reqScopeRank = scopeRank(reqPerm.getScope());
           boolean callerHasPerm =
               callerPermissions.stream()
                   .anyMatch(
                       cp ->
                           cp.getResource().equalsIgnoreCase(reqPerm.getResource())
-                              && cp.getAction().equalsIgnoreCase(reqPerm.getAction()));
+                              && cp.getAction().equalsIgnoreCase(reqPerm.getAction())
+                              && scopeRank(cp.getScope()) >= reqScopeRank);
 
           if (!callerHasPerm) {
             throw new ValidationException(
@@ -473,11 +549,25 @@ public class RoleService {
                     + reqPerm.getResource()
                     + ":"
                     + reqPerm.getAction()
-                    + "' para otorgarlo a otro rol.");
+                    + " ("
+                    + reqPerm.getScope()
+                    + ")' para otorgarlo a otro rol.");
           }
         }
       }
     }
+  }
+
+  private int scopeRank(ScopeType scope) {
+    if (scope == null) {
+      return 0;
+    }
+    return switch (scope) {
+      case OWN -> 1;
+      case ASSIGNED -> 2;
+      case MATCHED -> 3;
+      case ANY -> 4;
+    };
   }
 
   private RoleDocument findDocumentById(String id) {
@@ -598,19 +688,28 @@ public class RoleService {
         admin.setCreatedBy("system");
         roleRepository.save(admin);
 
-        // 2. AGENT (RBAC: Segregación/Restricción de funciones)
+        // 2. AGENT (RBAC: Segregación/Restricción de funciones y mínimo privilegio)
         List<PermissionEntry> agentPerms = new ArrayList<>();
-        List<String> agentModules = List.of("properties", "visits", "operations", "users");
-        for (String mod : agentModules) {
+        for (String mod : List.of("properties", "visits", "operations")) {
           for (String act : List.of("read", "create", "update")) {
             agentPerms.add(
                 PermissionEntry.builder()
                     .resource(mod)
                     .action(act)
-                    .scope(ScopeType.ANY)
+                    .scope(ScopeType.ASSIGNED)
                     .accessType(AccessType.RBAC)
                     .build());
           }
+        }
+        // El agente solo puede leer y crear clientes, nunca administrar/bloquear usuarios
+        for (String act : List.of("read", "create")) {
+          agentPerms.add(
+              PermissionEntry.builder()
+                  .resource("users")
+                  .action(act)
+                  .scope(ScopeType.ASSIGNED)
+                  .accessType(AccessType.RBAC)
+                  .build());
         }
         RoleDocument agent =
             RoleDocument.builder()

@@ -7,6 +7,7 @@ import com.inmobiliaria.visit_calendar_service.service.VisitReportService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,6 +47,7 @@ public class ReportController {
    * @return 200 with VisitReportResponse (possibly empty), 400 for invalid params
    */
   @GetMapping("/visits-by-property")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<VisitReportResponse>> getVisitsByProperty(
       @RequestParam int month, @RequestParam int year) {
 

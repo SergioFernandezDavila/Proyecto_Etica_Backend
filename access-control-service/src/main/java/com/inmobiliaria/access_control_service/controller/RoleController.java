@@ -1,7 +1,9 @@
 package com.inmobiliaria.access_control_service.controller;
 
 import com.inmobiliaria.access_control_service.domain.PermissionEntry;
+import com.inmobiliaria.access_control_service.domain.ScopeType;
 import com.inmobiliaria.access_control_service.dto.request.CreateRoleRequest;
+import com.inmobiliaria.access_control_service.dto.request.PermissionRequest;
 import com.inmobiliaria.access_control_service.dto.request.RoleMatrixBatchUpdateRequest;
 import com.inmobiliaria.access_control_service.dto.request.UpdateRoleRequest;
 import com.inmobiliaria.access_control_service.dto.response.ApiResponse;
@@ -126,5 +128,24 @@ public class RoleController {
   public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
     roleService.delete(id);
     return ResponseEntity.ok(responseFactory.deleted("Role deleted successfully"));
+  }
+
+  @PostMapping("/{id}/permissions")
+  @PreAuthorize("@perm.has('roles', 'update')")
+  public ResponseEntity<ApiResponse<RoleResponse>> assignPermission(
+      @PathVariable String id, @Valid @RequestBody PermissionRequest request) {
+    RoleResponse role = roleService.assignPermission(id, request);
+    return ResponseEntity.ok(responseFactory.success("Permission assigned successfully", role));
+  }
+
+  @DeleteMapping("/{id}/permissions")
+  @PreAuthorize("@perm.has('roles', 'update')")
+  public ResponseEntity<ApiResponse<RoleResponse>> revokePermission(
+      @PathVariable String id,
+      @RequestParam String resource,
+      @RequestParam String action,
+      @RequestParam(required = false) ScopeType scope) {
+    RoleResponse role = roleService.revokePermission(id, resource, action, scope);
+    return ResponseEntity.ok(responseFactory.success("Permission revoked successfully", role));
   }
 }

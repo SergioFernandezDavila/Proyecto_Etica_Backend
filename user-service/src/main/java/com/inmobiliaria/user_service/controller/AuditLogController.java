@@ -27,7 +27,7 @@ public class AuditLogController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'OSI')")
   public ResponseEntity<ApiResponse<List<AuditLogDocument>>> getAuditLogs(
       @RequestParam(required = false) String personId,
       @RequestParam(required = false) String changedBy,

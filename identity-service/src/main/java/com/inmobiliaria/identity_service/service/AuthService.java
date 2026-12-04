@@ -11,6 +11,7 @@ import com.inmobiliaria.identity_service.dto.request.LoginRequest;
 import com.inmobiliaria.identity_service.dto.request.ResendTempPasswordRequest;
 import com.inmobiliaria.identity_service.dto.request.TwoFactorLoginRequest;
 import com.inmobiliaria.identity_service.dto.response.AuthResponse;
+import com.inmobiliaria.identity_service.dto.response.PasswordStatusResponse;
 import com.inmobiliaria.identity_service.dto.response.TwoFactorSetupResponse;
 import com.inmobiliaria.identity_service.exception.EmailSendException;
 import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
@@ -37,6 +38,7 @@ public class AuthService {
 
   private static final int MAX_FAILED_ATTEMPTS = 3;
   private static final long PASSWORD_LIFETIME_DAYS = 90;
+  private static final long PASSWORD_EXPIRY_WARNING_DAYS = 15;
 
   private final UserService userService;
   private final BCryptPasswordEncoder passwordEncoder;
@@ -64,7 +66,7 @@ public class AuthService {
               .details("Intento de login con correo inexistente")
               .status("FAILURE")
               .build());
-      throw ex;
+      throw new UnauthorizedException("Invalid credentials");
     }
     log.debug("User found: ID={}, Status={}", user.getId(), user.getStatus());
 
@@ -139,6 +141,11 @@ public class AuthService {
     user.setLockedUntil(null);
     userService.save(user);
 
+    // SEGURIDAD: Si debe cambiar contraseña (temporal o expirada), NO emitir JWT de acceso
+    if (Boolean.TRUE.equals(user.getMustChangePassword())) {
+      return AuthResponse.requiresPasswordChange(user.getId());
+    }
+
     // If 2FA is enabled, return a pre-auth token requiring second factor
     if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
       log.info("2FA required for user: {}", user.getId());
@@ -164,9 +171,33 @@ public class AuthService {
 
     boolean valid = totpService.verifyCode(user.getTwoFactorSecret(), request.code());
     if (!valid) {
+      int attempts =
+          (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+      user.setFailedLoginAttempts(attempts);
+      if (attempts >= MAX_FAILED_ATTEMPTS) {
+        user.setStatus(UserStatus.LOCKED);
+        user.setLockedUntil(Instant.now().plus(30, ChronoUnit.MINUTES));
+      }
+      userService.save(user);
+
+      auditService.record(
+          AuditLog.builder()
+              .category("SECURITY")
+              .action(
+                  attempts >= MAX_FAILED_ATTEMPTS
+                      ? "USER_LOCKED_FAILED_ATTEMPTS"
+                      : "LOGIN_2FA_FAILED")
+              .userId(user.getId())
+              .userEmail(user.getEmailNormalized())
+              .details("Código 2FA inválido. Intento " + attempts + " de " + MAX_FAILED_ATTEMPTS)
+              .status("FAILURE")
+              .build());
       log.warn("Invalid 2FA code provided for user: {}", userId);
       throw new UnauthorizedException("Invalid 2FA verification code");
     }
+
+    user.setFailedLoginAttempts(0);
+    userService.save(user);
 
     log.info("2FA verification succeeded for user: {}", userId);
     return issueTokens(user);
@@ -247,13 +278,37 @@ public class AuthService {
             user.getUserType().name(),
             user.getStatus().name());
 
+    PasswordStatusResponse pwdStatus = buildPasswordStatus(user);
+    if (pwdStatus.expiringSoon() && !pwdStatus.expired()) {
+      try {
+        notificationClient.sendNotification(
+            NotificationClient.GenericNotificationRequest.builder()
+                .recipientId(user.getEmailNormalized())
+                .type("PASSWORD_EXPIRING_SOON")
+                .subject("Tu contraseña está próxima a vencer")
+                .content(
+                    "Hola "
+                        + user.getFullName()
+                        + ", tu contraseña vencerá en "
+                        + pwdStatus.daysUntilExpiration()
+                        + " día(s). Por favor cámbiala antes de la fecha de expiración.")
+                .channel("EMAIL")
+                .build());
+      } catch (Exception e) {
+        log.warn("Could not send password expiration warning email: {}", e.getMessage());
+      }
+    }
+
     return new AuthResponse(
         user.getId(),
         jwtService.generateAccessToken(principal),
         refreshToken,
         "Bearer",
         jwtService.getAccessTokenExpirationSeconds(),
-        Boolean.TRUE.equals(user.getMustChangePassword()));
+        Boolean.TRUE.equals(user.getMustChangePassword()),
+        pwdStatus.passwordAgeDays(),
+        pwdStatus.daysUntilExpiration(),
+        pwdStatus.expiringSoon());
   }
 
   @Auditable(action = "SESSION_REFRESH", description = "Session token refreshed")
@@ -303,16 +358,44 @@ public class AuthService {
 
   @Auditable(action = "PASSWORD_CHANGE", description = "User changed password")
   public void changePassword(ChangePasswordRequest request) {
-    UserDocument user = userService.findByEmailNormalized(request.email().trim().toLowerCase());
+    UserDocument user;
+    try {
+      user = userService.findByEmailNormalized(request.email().trim().toLowerCase());
+    } catch (ResourceNotFoundException ex) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
+    if (user.getStatus() == UserStatus.LOCKED) {
+      throw new UnauthorizedException("Account is locked. Contact the OSI administrator.");
+    }
+    if (user.getStatus() != UserStatus.ACTIVE) {
+      throw new UnauthorizedException("User is not active");
+    }
 
     if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+      int attempts =
+          (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+      user.setFailedLoginAttempts(attempts);
+      if (attempts >= MAX_FAILED_ATTEMPTS) {
+        user.setStatus(UserStatus.LOCKED);
+        user.setLockedUntil(Instant.now().plus(30, ChronoUnit.MINUTES));
+      }
+      userService.save(user);
+
       auditService.record(
           AuditLog.builder()
               .category("SECURITY")
-              .action("PASSWORD_CHANGE_FAILED")
+              .action(
+                  attempts >= MAX_FAILED_ATTEMPTS
+                      ? "USER_LOCKED_FAILED_ATTEMPTS"
+                      : "PASSWORD_CHANGE_FAILED")
               .userId(user.getId())
               .userEmail(user.getEmailNormalized())
-              .details("Contraseña actual inválida al intentar cambiar contraseña")
+              .details(
+                  "Contraseña actual inválida al cambiar contraseña. Intento "
+                      + attempts
+                      + " de "
+                      + MAX_FAILED_ATTEMPTS)
               .status("FAILURE")
               .build());
       throw new UnauthorizedException("Current password is invalid");
@@ -338,6 +421,8 @@ public class AuthService {
     user.setTemporaryPassword(false);
     user.setTemporaryPasswordExpiresAt(null);
     user.setMustChangePassword(false);
+    user.setFailedLoginAttempts(0);
+    user.setLockedUntil(null);
     user.setPasswordChangedAt(Instant.now());
     user.setPasswordExpiresAt(Instant.now().plus(PASSWORD_LIFETIME_DAYS, ChronoUnit.DAYS));
     // Invalidar sesión anterior (reinicio de sesión)
@@ -347,6 +432,7 @@ public class AuthService {
     userService.save(user);
   }
 
+  @Auditable(action = "TEMP_PASSWORD_RESEND", description = "Temporary password resent (24h)")
   public void resendTemporaryPassword(ResendTempPasswordRequest request) {
     UserDocument user = userService.findByEmailNormalized(request.email().trim().toLowerCase());
 
@@ -359,7 +445,7 @@ public class AuthService {
 
     user.setPasswordHash(passwordEncoder.encode(newTemporaryPassword));
     user.setTemporaryPassword(true);
-    user.setTemporaryPasswordExpiresAt(Instant.now().plus(5, ChronoUnit.MINUTES));
+    user.setTemporaryPasswordExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
     user.setMustChangePassword(true);
     user.setPasswordChangedAt(null);
     userService.save(user);
@@ -375,5 +461,35 @@ public class AuthService {
       log.error("Failed to resend credentials email to: {}", user.getEmailNormalized(), e);
       throw new EmailSendException("Failed to send email", e);
     }
+  }
+
+  public PasswordStatusResponse getPasswordStatus(String userId) {
+    UserDocument user = userService.findDocumentById(userId);
+    return buildPasswordStatus(user);
+  }
+
+  private PasswordStatusResponse buildPasswordStatus(UserDocument user) {
+    Instant now = Instant.now();
+    Instant changedAt =
+        user.getPasswordChangedAt() != null ? user.getPasswordChangedAt() : user.getCreatedAt();
+    Instant expiresAt = user.getPasswordExpiresAt();
+    if (expiresAt == null && changedAt != null) {
+      expiresAt = changedAt.plus(PASSWORD_LIFETIME_DAYS, ChronoUnit.DAYS);
+    }
+
+    long ageDays = changedAt != null ? Math.max(0, ChronoUnit.DAYS.between(changedAt, now)) : 0;
+    long daysLeft = expiresAt != null ? ChronoUnit.DAYS.between(now, expiresAt) : 0;
+    boolean expired = expiresAt != null && now.isAfter(expiresAt);
+    boolean expiringSoon = !expired && daysLeft <= PASSWORD_EXPIRY_WARNING_DAYS;
+
+    return new PasswordStatusResponse(
+        changedAt,
+        expiresAt,
+        ageDays,
+        Math.max(0, daysLeft),
+        expiringSoon,
+        expired,
+        Boolean.TRUE.equals(user.getTemporaryPassword()),
+        Boolean.TRUE.equals(user.getMustChangePassword()));
   }
 }

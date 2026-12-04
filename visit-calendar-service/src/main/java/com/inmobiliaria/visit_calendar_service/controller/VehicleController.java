@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
@@ -23,6 +24,7 @@ public class VehicleController {
   private final ResponseFactory responseFactory;
 
   @GetMapping
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<List<Vehicle>>> getVehicles(
       @RequestParam(required = false) Boolean available,
       @RequestParam(required = false) Instant dateTime) {
@@ -40,12 +42,14 @@ public class VehicleController {
   }
 
   @GetMapping("/{id}")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<ApiResponse<Vehicle>> getVehicleById(@PathVariable String id) {
     Vehicle vehicle = vehicleService.getVehicleById(id);
     return ResponseEntity.ok(responseFactory.success("Vehículo encontrado", vehicle));
   }
 
   @PostMapping
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<Vehicle>> createVehicle(@Valid @RequestBody Vehicle vehicle) {
     Vehicle created = vehicleService.createVehicle(vehicle);
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -53,6 +57,7 @@ public class VehicleController {
   }
 
   @PutMapping("/{id}")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<Vehicle>> updateVehicle(
       @PathVariable String id, @Valid @RequestBody Vehicle vehicle) {
     Vehicle updated = vehicleService.updateVehicle(id, vehicle);
@@ -60,6 +65,7 @@ public class VehicleController {
   }
 
   @DeleteMapping("/{id}")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Void> deleteVehicle(@PathVariable String id) {
     vehicleService.deleteVehicle(id);
     return ResponseEntity.noContent().build();

@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
@@ -34,6 +35,7 @@ public class AgentAvailabilityController {
   }
 
   @PostMapping("/agents/{id}/availability")
+  @PreAuthorize("hasRole('ADMIN') or (hasRole('AGENT') and #agentId == authentication.name)")
   public ResponseEntity<ApiResponse<AgentAvailability>> saveAvailability(
       @PathVariable("id") String agentId, @Valid @RequestBody AgentAvailability availability) {
     log.debug("POST /agents/{}/availability", agentId);
@@ -47,6 +49,7 @@ public class AgentAvailabilityController {
   }
 
   @PutMapping("/agents/{id}/availability/{slotId}")
+  @PreAuthorize("hasRole('ADMIN') or (hasRole('AGENT') and #agentId == authentication.name)")
   public ResponseEntity<ApiResponse<AgentAvailability>> updateAvailability(
       @PathVariable("id") String agentId,
       @PathVariable("slotId") String slotId,
@@ -63,6 +66,7 @@ public class AgentAvailabilityController {
   }
 
   @DeleteMapping("/agents/{id}/availability/{slotId}")
+  @PreAuthorize("hasRole('ADMIN') or (hasRole('AGENT') and #agentId == authentication.name)")
   public ResponseEntity<ApiResponse<Void>> deleteAvailability(
       @PathVariable("id") String agentId, @PathVariable("slotId") String slotId) {
     log.debug("DELETE /agents/{}/availability/{}", agentId, slotId);
@@ -77,6 +81,7 @@ public class AgentAvailabilityController {
 
   // 2. Availability Templates endpoints
   @PostMapping("/availability-templates")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<AvailabilityTemplate>> createTemplate(
       @Valid @RequestBody AvailabilityTemplate template) {
     log.debug("POST /availability-templates");
@@ -86,6 +91,7 @@ public class AgentAvailabilityController {
   }
 
   @PutMapping("/availability-templates/{id}")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<AvailabilityTemplate>> updateTemplate(
       @PathVariable("id") String templateId, @Valid @RequestBody AvailabilityTemplate template) {
     log.debug("PUT /availability-templates/{}", templateId);
@@ -107,7 +113,8 @@ public class AgentAvailabilityController {
   }
 
   @DeleteMapping("/availability-templates/{id}")
-  public ResponseEntity<ApiResponse<Void>> deleteTemplate(@PathVariable("id") String templateId) {
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<ApiResponse<Void>> deleteTemplate(@PathVariable String templateId) {
     log.debug("DELETE /availability-templates/{}", templateId);
     try {
       availabilityService.deleteTemplate(templateId);
@@ -119,6 +126,7 @@ public class AgentAvailabilityController {
   }
 
   @PostMapping("/availability-templates/{id}/apply")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<Void>> applyTemplate(
       @PathVariable("id") String templateId,
       @Valid @RequestBody AvailabilityTemplateApplyRequest request) {

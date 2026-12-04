@@ -1,6 +1,7 @@
 package com.inmobiliaria.access_control_service.security;
 
 import com.inmobiliaria.access_control_service.domain.AuditLog;
+import com.inmobiliaria.access_control_service.dto.request.PermissionRequest;
 import com.inmobiliaria.access_control_service.dto.request.RoleMatrixBatchUpdateRequest;
 import com.inmobiliaria.access_control_service.dto.response.RoleResponse;
 import com.inmobiliaria.access_control_service.repository.AuditLogRepository;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.AfterThrowing;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,6 +30,20 @@ public class AuditAspect {
 
   @AfterReturning(pointcut = "@annotation(auditable)", returning = "result")
   public void auditAction(JoinPoint joinPoint, Auditable auditable, Object result) {
+    saveAuditLog(joinPoint, auditable, result, "SUCCESS", null);
+  }
+
+  @AfterThrowing(pointcut = "@annotation(auditable)", throwing = "ex")
+  public void auditFailedAction(JoinPoint joinPoint, Auditable auditable, Throwable ex) {
+    saveAuditLog(joinPoint, auditable, null, "FAILURE", ex.getMessage());
+  }
+
+  private void saveAuditLog(
+      JoinPoint joinPoint,
+      Auditable auditable,
+      Object result,
+      String status,
+      String failureReason) {
     try {
       Authentication auth = SecurityContextHolder.getContext().getAuthentication();
       String performedById =
@@ -38,8 +54,6 @@ public class AuditAspect {
       if (performedByEmail == null || performedByEmail.isBlank()) {
         performedByEmail = performedById;
       }
-      String performedByName =
-          request != null ? request.getHeader("X-Auth-User-Name") : performedById;
 
       String roleId = "N/A";
       String roleCode = "N/A";
@@ -61,30 +75,34 @@ public class AuditAspect {
       }
 
       String ipAddress = getClientIp();
-      String details = buildDetails(joinPoint, auditable, result);
+      String details = buildDetails(joinPoint, auditable, result, failureReason);
 
       AuditLog auditLog =
           AuditLog.builder()
+              .category("SECURITY")
+              .status(status)
               .action(auditable.action())
               .roleId(roleId)
               .roleCode(roleCode)
               .performedBy(performedById)
               .performedByEmail(performedByEmail)
-              .performedByName(performedByName)
+              .performedByName(performedByEmail)
               .timestamp(Instant.now())
               .details(details)
               .ipAddress(ipAddress)
               .build();
 
       auditLogRepository.save(auditLog);
-      log.debug("Audit logged for action: {} by {}", auditable.action(), performedByEmail);
+      log.debug(
+          "Audit logged for action: {} [{}] by {}", auditable.action(), status, performedByEmail);
 
     } catch (Exception e) {
       log.error("Failed to generate audit log: {}", e.getMessage(), e);
     }
   }
 
-  private String buildDetails(JoinPoint joinPoint, Auditable auditable, Object result) {
+  private String buildDetails(
+      JoinPoint joinPoint, Auditable auditable, Object result, String failureReason) {
     StringBuilder details = new StringBuilder();
     details.append(auditable.description());
 
@@ -99,7 +117,7 @@ public class AuditAspect {
           .append(roleResp.code())
           .append(")");
       if (roleResp.permissions() != null) {
-        details.append(" - Cantidad de permisos: ").append(roleResp.permissions().size());
+        details.append(" - Total permisos: ").append(roleResp.permissions().size());
       }
     } else if (joinPoint.getArgs().length > 0
         && joinPoint.getArgs()[0] instanceof RoleMatrixBatchUpdateRequest batchReq) {
@@ -107,6 +125,28 @@ public class AuditAspect {
         details.append(". ");
       }
       details.append("Roles actualizados en matriz: ").append(batchReq.updates().size());
+    }
+
+    if (joinPoint.getArgs().length > 1
+        && joinPoint.getArgs()[1] instanceof PermissionRequest permReq) {
+      details
+          .append(" | Permiso: ")
+          .append(permReq.resource())
+          .append(":")
+          .append(permReq.action())
+          .append(" (")
+          .append(permReq.scope())
+          .append(")");
+    } else if ("PERMISSION_REVOKE".equals(auditable.action()) && joinPoint.getArgs().length >= 3) {
+      details
+          .append(" | Permiso revocado: ")
+          .append(joinPoint.getArgs()[1])
+          .append(":")
+          .append(joinPoint.getArgs()[2]);
+    }
+
+    if (failureReason != null && !failureReason.isBlank()) {
+      details.append(" | Error: ").append(failureReason);
     }
 
     return details.toString();

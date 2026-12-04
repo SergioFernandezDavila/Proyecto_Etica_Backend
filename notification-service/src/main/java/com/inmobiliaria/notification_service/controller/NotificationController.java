@@ -79,8 +79,17 @@ public class NotificationController {
   @GetMapping("/propietarios/{ownerId}/notificaciones")
   public ResponseEntity<ApiResponse<List<NotificationHistoryResponse>>> getNotificationsByOwner(
       @PathVariable String ownerId,
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader(value = "X-Auth-Roles", required = false) String roles,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
+    boolean isAdminOrOsi =
+        roles != null
+            && (roles.toUpperCase().contains("ADMIN") || roles.toUpperCase().contains("OSI"));
+    if (!ownerId.equals(userId) && !isAdminOrOsi) {
+      throw new com.inmobiliaria.notification_service.exception.AccessDeniedException(
+          "No tiene permisos para consultar las notificaciones de otro usuario");
+    }
     Page<NotificationDocument> pageResult =
         notificationRepository.findByRecipientId(ownerId, PageRequest.of(page, size));
     List<NotificationHistoryResponse> list = pageResult.map(this::toHistoryResponse).toList();

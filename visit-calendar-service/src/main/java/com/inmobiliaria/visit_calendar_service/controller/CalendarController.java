@@ -57,7 +57,7 @@ public class CalendarController {
   public ResponseEntity<ApiResponse<VisitResponse>> registrarResultado(
       @PathVariable String id,
       @Valid @RequestBody RegistrarResultadoRequest request,
-      @RequestHeader("X-Agent-Id") String agentId) {
+      @RequestHeader("X-Auth-User-Id") String agentId) {
     Visit updated = visitRequestService.registrarResultado(id, request, agentId);
     return ResponseEntity.ok(responseFactory.success("Resultado registrado", toResponse(updated)));
   }
@@ -98,7 +98,7 @@ public class CalendarController {
    */
   @GetMapping("/calendar")
   public ResponseEntity<ApiResponse<CalendarResponse>> getCalendar(
-      @RequestHeader(value = "X-Agent-Id", required = false) String requestingAgentId,
+      @RequestHeader(value = "X-Auth-User-Id", required = false) String requestingAgentId,
       @RequestParam Instant from,
       @RequestParam Instant to,
       @RequestParam(required = false) String agentId,
@@ -184,7 +184,7 @@ public class CalendarController {
   @GetMapping("/visits/{id}")
   public ResponseEntity<ApiResponse<Visit>> getVisitById(
       @PathVariable String id,
-      @RequestHeader(value = "X-Agent-Id", required = false) String agentId) {
+      @RequestHeader(value = "X-Auth-User-Id", required = false) String agentId) {
 
     Visit event = calendarService.getById(id, agentId);
     return ResponseEntity.ok(responseFactory.success("Evento encontrado", event));
@@ -253,7 +253,7 @@ public class CalendarController {
   /** PATCH /visits/{id}/cancel Cancela una visita (solo el agente dueño). */
   @PatchMapping("/visits/{id}/cancel")
   public ResponseEntity<ApiResponse<Visit>> cancelVisit(
-      @PathVariable String id, @RequestHeader("X-Agent-Id") String agentId) {
+      @PathVariable String id, @RequestHeader("X-Auth-User-Id") String agentId) {
 
     Visit cancelled = calendarService.cancelEvent(id, agentId);
     return ResponseEntity.ok(responseFactory.success("Visita cancelada", cancelled));
@@ -308,7 +308,7 @@ public class CalendarController {
   @PostMapping("/visits/{id}/reschedule")
   public ResponseEntity<?> rescheduleVisit(
       @PathVariable String id,
-      @RequestHeader("X-Agent-Id") String agentId,
+      @RequestHeader("X-Auth-User-Id") String agentId,
       @Valid @RequestBody RescheduleRequest request) {
 
     try {

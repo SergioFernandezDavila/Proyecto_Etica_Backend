@@ -59,14 +59,29 @@ public class UserService {
             .map(role -> role.replace("ROLE_", ""))
             .toList();
 
-    if (currentRoles.contains("AGENT")) {
+    boolean isAdminOrOsi = currentRoles.contains("ADMIN") || currentRoles.contains("OSI");
+    if (currentRoles.contains("AGENT") && !isAdminOrOsi) {
       if (request.userType() != UserType.INTERESTED_CLIENT
           && request.userType() != UserType.OWNER) {
-        throw new UnauthorizedException("Agents can only create INTERESTED_CLIENT users");
+        throw new UnauthorizedException("Agents can only create INTERESTED_CLIENT or OWNER users");
       }
       if (request.assignedAgentId() == null || !request.assignedAgentId().equals(currentUserId)) {
         throw new UnauthorizedException("You can only assign clients to yourself");
       }
+      boolean invalidRoleForAgent =
+          request.roleIds().stream()
+              .anyMatch(r -> !"rol_interested_client".equals(r) && !"rol_owner".equals(r));
+      if (invalidRoleForAgent) {
+        throw new UnauthorizedException(
+            "Prevención de escalación de privilegios: Un agente solo puede asignar roles de cliente o propietario.");
+      }
+    }
+
+    if (!isAdminOrOsi
+        && request.roleIds().stream()
+            .anyMatch(r -> "rol_admin".equalsIgnoreCase(r) || "rol_osi".equalsIgnoreCase(r))) {
+      throw new UnauthorizedException(
+          "Prevención de escalación de privilegios: No tiene autorización para asignar roles administrativos.");
     }
     String normalizedEmail = request.email().trim().toLowerCase();
 
@@ -101,6 +116,8 @@ public class UserService {
           }
         }
 
+      } catch (ResourceAlreadyExistsException e) {
+        throw e;
       } catch (Exception e) {
         // Si la excepción es porque el recurso no fue encontrado (404),
         // entonces podemos proceder con la creación.
@@ -133,6 +150,7 @@ public class UserService {
             .temporaryPassword(true)
             .temporaryPasswordExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS))
             .mustChangePassword(true)
+            .passwordChangedAt(Instant.now())
             .mfaEnabled(false)
             .failedLoginAttempts(0)
             .previousPasswordHashes(new ArrayList<>())
@@ -243,6 +261,8 @@ public class UserService {
       try {
         userServiceClient.updatePersonByAuth(id, profileUpdate);
         log.info("Profile updated in user-service for authUserId: {}", id);
+      } catch (ResourceAlreadyExistsException e) {
+        throw e;
       } catch (Exception e) {
         log.error("CRITICAL: Failed to sync update with user-service: {}", e.getMessage());
       }
@@ -303,6 +323,21 @@ public class UserService {
     if (currentUserId != null && currentUserId.equals(userId)) {
       throw new UnauthorizedException(
           "Regla de seguridad: Un usuario no puede auto-asignarse o modificar sus propios roles.");
+    }
+
+    List<String> callerRoles =
+        auth != null
+            ? auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(r -> r.replace("ROLE_", ""))
+                .toList()
+            : List.of();
+    boolean isAdminOrOsi = callerRoles.contains("ADMIN") || callerRoles.contains("OSI");
+    if (!isAdminOrOsi
+        && request.roleIds().stream()
+            .anyMatch(r -> "rol_admin".equalsIgnoreCase(r) || "rol_osi".equalsIgnoreCase(r))) {
+      throw new UnauthorizedException(
+          "Prevención de escalación de privilegios: Solo ADMIN u OSI pueden asignar roles administrativos.");
     }
 
     UserDocument user =
@@ -477,7 +512,8 @@ public class UserService {
   }
 
   public Page<UserResponse> findAll(UserStatus status, String query, Pageable pageable) {
-    String safeQuery = query != null ? query.trim() : "";
+    String safeQuery =
+        (query != null && !query.isBlank()) ? java.util.regex.Pattern.quote(query.trim()) : "";
     return userRepository.findAllFiltered(status, safeQuery, pageable).map(this::toResponse);
   }
 

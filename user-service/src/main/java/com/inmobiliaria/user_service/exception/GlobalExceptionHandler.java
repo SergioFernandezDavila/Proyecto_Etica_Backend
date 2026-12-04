@@ -71,7 +71,14 @@ public class GlobalExceptionHandler {
     log.error("Downstream service error: Status {}, Body {}", ex.status(), ex.contentUTF8());
     HttpStatus status = HttpStatus.valueOf(ex.status() <= 0 ? 500 : ex.status());
     return ResponseEntity.status(status)
-        .body(responseFactory.error("Error calling downstream service: " + ex.getMessage()));
+        .body(responseFactory.error("Error communicating with downstream service"));
+  }
+
+  @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+  public ResponseEntity<ApiResponse<Void>> handleSpringAccessDenied(
+      org.springframework.security.access.AccessDeniedException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(responseFactory.forbidden("No tiene permisos para realizar esta acción"));
   }
 
   @ExceptionHandler(AccessDeniedException.class)

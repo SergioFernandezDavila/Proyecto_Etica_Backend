@@ -18,15 +18,23 @@ public class PasswordPolicyValidator {
   private static final Set<String> COMMON_PASSWORDS =
       Set.of(
           "password12345",
-          "admin12345678",
-          "123456789012",
-          "qwertyuiopas",
-          "inmobiliaria12",
-          "welcome123456",
-          "contrasena123",
+          "password1234!",
           "password123!",
+          "admin12345678",
           "admin123456!",
-          "inmobiliaria2026!");
+          "administrator1!",
+          "123456789012",
+          "123456789012!",
+          "qwertyuiopas",
+          "qwerty123456!",
+          "inmobiliaria12",
+          "inmobiliaria2026!",
+          "welcome123456",
+          "welcome12345!",
+          "contrasena123",
+          "contrasena123!",
+          "cambiamela123!",
+          "temporal1234!");
 
   public void validate(String newPassword, UserDocument user) {
     if (newPassword == null || newPassword.length() < MIN_LENGTH) {
@@ -34,7 +42,6 @@ public class PasswordPolicyValidator {
           "La contraseña debe tener al menos " + MIN_LENGTH + " caracteres.");
     }
 
-    // Reglas de complejidad
     boolean hasUpper = newPassword.chars().anyMatch(Character::isUpperCase);
     boolean hasLower = newPassword.chars().anyMatch(Character::isLowerCase);
     boolean hasDigit = newPassword.chars().anyMatch(Character::isDigit);
@@ -46,16 +53,45 @@ public class PasswordPolicyValidator {
           "La contraseña debe contener al menos una mayúscula, una minúscula, un número y un carácter especial.");
     }
 
-    if (COMMON_PASSWORDS.contains(newPassword.toLowerCase())) {
+    String lowerPass = newPassword.toLowerCase();
+    if (COMMON_PASSWORDS.contains(lowerPass)) {
       throw new ValidationException("La contraseña es demasiado común o trivial.");
     }
 
-    // Validación de histórico de las últimas 5 contraseñas
-    if (user != null && user.getPreviousPasswordHashes() != null) {
-      for (String oldHash : user.getPreviousPasswordHashes()) {
-        if (passwordEncoder.matches(newPassword, oldHash)) {
+    if (user != null) {
+      if (user.getEmailNormalized() != null && user.getEmailNormalized().contains("@")) {
+        String emailUser =
+            user.getEmailNormalized().substring(0, user.getEmailNormalized().indexOf('@'));
+        if (emailUser.length() >= 4 && lowerPass.contains(emailUser)) {
           throw new ValidationException(
-              "No se puede reutilizar ninguna de las últimas 5 contraseñas.");
+              "La contraseña no puede contener parte de su correo electrónico.");
+        }
+      }
+      if (user.getFirstName() != null
+          && user.getFirstName().trim().length() >= 4
+          && lowerPass.contains(user.getFirstName().trim().toLowerCase())) {
+        throw new ValidationException("La contraseña no puede contener su nombre.");
+      }
+      if (user.getLastName() != null
+          && user.getLastName().trim().length() >= 4
+          && lowerPass.contains(user.getLastName().trim().toLowerCase())) {
+        throw new ValidationException("La contraseña no puede contener su apellido.");
+      }
+
+      // Impedir reutilizar la contraseña actual
+      if (user.getPasswordHash() != null
+          && passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+        throw new ValidationException(
+            "La nueva contraseña no puede ser igual a la contraseña actual.");
+      }
+
+      // Validación de histórico de las últimas 5 contraseñas
+      if (user.getPreviousPasswordHashes() != null) {
+        for (String oldHash : user.getPreviousPasswordHashes()) {
+          if (passwordEncoder.matches(newPassword, oldHash)) {
+            throw new ValidationException(
+                "No se puede reutilizar ninguna de las últimas 5 contraseñas.");
+          }
         }
       }
     }
@@ -79,7 +115,6 @@ public class PasswordPolicyValidator {
       sb.append(all.charAt(random.nextInt(all.length())));
     }
 
-    // Shuffle
     char[] chars = sb.toString().toCharArray();
     for (int i = chars.length - 1; i > 0; i--) {
       int j = random.nextInt(i + 1);

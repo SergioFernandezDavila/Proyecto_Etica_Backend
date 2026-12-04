@@ -88,9 +88,11 @@ public class ReceiptController {
 
   @GetMapping
   public ResponseEntity<ApiResponse<List<ReceiptResponse>>> listReceipts(
-      @PathVariable String operationId) {
+      @PathVariable String operationId,
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader("X-Auth-Roles") String roles) {
 
-    List<ReceiptResponse> receipts = receiptService.listReceipts(operationId);
+    List<ReceiptResponse> receipts = receiptService.listReceipts(operationId, userId, roles);
     return ResponseEntity.ok(responseFactory.success("Receipts retrieved successfully", receipts));
   }
 

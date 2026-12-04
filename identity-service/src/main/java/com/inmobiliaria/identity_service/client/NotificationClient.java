@@ -17,6 +17,9 @@ public interface NotificationClient {
   @PostMapping("/notifications/mfa")
   void sendMfaEmail(@RequestBody MfaEmailRequest request);
 
+  @PostMapping("/notifications/send")
+  void sendNotification(@RequestBody GenericNotificationRequest request);
+
   @Data
   @Builder
   @NoArgsConstructor
@@ -35,5 +38,17 @@ public interface NotificationClient {
     private String to;
     private String fullName;
     private String code;
+  }
+
+  @Data
+  @Builder
+  @NoArgsConstructor
+  @AllArgsConstructor
+  class GenericNotificationRequest {
+    private String recipientId;
+    private String type;
+    private String subject;
+    private String content;
+    private String channel;
   }
 }

@@ -112,4 +112,15 @@ public class AuthController {
     return ResponseEntity.ok(
         responseFactory.success("Temporary password resent successfully", null));
   }
+
+  @GetMapping("/password-status")
+  public ResponseEntity<
+          ApiResponse<com.inmobiliaria.identity_service.dto.response.PasswordStatusResponse>>
+      getPasswordStatus(
+          @RequestHeader(value = "X-Auth-User-Id", required = false) String headerUserId) {
+    String userId = resolveUserId(headerUserId);
+    return ResponseEntity.ok(
+        responseFactory.success(
+            "Password status retrieved", authService.getPasswordStatus(userId)));
+  }
 }

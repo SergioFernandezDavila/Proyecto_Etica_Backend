@@ -11,7 +11,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @Slf4j
 @RestController
@@ -21,79 +28,48 @@ public class ContractVersionController {
 
   private final ContractVersionService contractVersionService;
 
-  // ----------------------------------------------------------------
-  // POST /api/contracts/{operationId}/versions
-  // Registra una nueva versión de contrato (solo ADMINISTRADOR)
-  // Cabeceras esperadas del API Gateway: X-User-Id, X-User-Role, X-User-Name
-  // ----------------------------------------------------------------
   @PostMapping("/{operationId}/versions")
-  public ResponseEntity<?> createVersion(
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<ContractVersionResponse> createVersion(
       @PathVariable String operationId,
       @Valid @RequestBody CreateContractVersionRequest request,
-      @RequestHeader(value = "X-User-Id", required = false) String userId,
-      @RequestHeader(value = "X-User-Role", required = false) String userRole,
-      @RequestHeader(value = "X-User-Name", required = false) String userName) {
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader("X-Auth-Roles") String userRoles,
+      @RequestHeader(value = "X-Auth-User-Email", required = false) String userEmail) {
 
-    log.info(
-        "POST /api/contracts/{}/versions - usuario: {}, rol: {}", operationId, userName, userRole);
+    log.info("POST /api/contracts/{}/versions - usuario: {}", operationId, userId);
 
-    // Inyectar datos del usuario extraídos del JWT por el API Gateway
     request.setAuthorId(userId);
-    request.setAuthorName(userName);
-    request.setAuthorRole(userRole);
+    request.setAuthorName(userEmail != null && !userEmail.isBlank() ? userEmail : userId);
+    request.setAuthorRole(userRoles);
 
-    try {
-      ContractVersionResponse response =
-          contractVersionService.createVersion(operationId, request, userRole);
-      return ResponseEntity.status(HttpStatus.CREATED).body(response);
-
-    } catch (SecurityException e) {
-      log.warn("Acceso denegado para usuario con rol '{}': {}", userRole, e.getMessage());
-      Map<String, String> error = new HashMap<>();
-      error.put("error", "Acceso denegado");
-      error.put("message", e.getMessage());
-      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
-    }
+    ContractVersionResponse response =
+        contractVersionService.createVersion(operationId, request, "ADMIN");
+    return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
-  // ----------------------------------------------------------------
-  // GET /api/contracts/{operationId}/versions
-  // Lista todas las versiones de un contrato
-  // ----------------------------------------------------------------
   @GetMapping("/{operationId}/versions")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<List<ContractVersionResponse>> getVersionsByOperation(
       @PathVariable String operationId) {
 
     log.info("GET /api/contracts/{}/versions", operationId);
-    List<ContractVersionResponse> versions =
-        contractVersionService.getVersionsByOperation(operationId);
-    return ResponseEntity.ok(versions);
+    return ResponseEntity.ok(contractVersionService.getVersionsByOperation(operationId));
   }
 
-  // ----------------------------------------------------------------
-  // GET /api/contracts/versions/{versionId}
-  // Obtiene el detalle completo de una versión específica
-  // ----------------------------------------------------------------
   @GetMapping("/versions/{versionId}")
+  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
   public ResponseEntity<?> getVersionById(@PathVariable String versionId) {
     log.info("GET /api/contracts/versions/{}", versionId);
 
     try {
-      ContractVersionResponse version = contractVersionService.getVersionById(versionId);
-      return ResponseEntity.ok(version);
-
+      return ResponseEntity.ok(contractVersionService.getVersionById(versionId));
     } catch (RuntimeException e) {
-      Map<String, String> error = new HashMap<>();
-      error.put("error", "No encontrado");
-      error.put("message", e.getMessage());
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(Map.of("error", "No encontrado", "message", "Versión de contrato no encontrada"));
     }
   }
 
-  // ----------------------------------------------------------------
-  // GET /api/contracts/health
-  // Health check del servicio
-  // ----------------------------------------------------------------
   @GetMapping("/health")
   public ResponseEntity<Map<String, String>> health() {
     Map<String, String> status = new HashMap<>();

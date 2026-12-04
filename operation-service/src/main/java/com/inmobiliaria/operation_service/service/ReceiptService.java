@@ -76,7 +76,15 @@ public class ReceiptService {
     return mapToResponse(saved);
   }
 
-  public List<ReceiptResponse> listReceipts(String operationId) {
+  public List<ReceiptResponse> listReceipts(String operationId, String userId, String rolesHeader) {
+    OperationDocument operation =
+        operationRepository
+            .findById(operationId)
+            .orElseThrow(() -> new ResourceNotFoundException("Operation not found"));
+    if (!isRelatedUser(operation, userId, rolesHeader)) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "You do not have permission to view receipts for this operation.");
+    }
     return receiptRepository.findByOperationId(operationId).stream()
         .map(this::mapToResponse)
         .collect(Collectors.toList());

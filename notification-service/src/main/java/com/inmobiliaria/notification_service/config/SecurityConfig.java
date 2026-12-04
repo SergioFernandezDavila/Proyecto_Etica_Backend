@@ -1,4 +1,3 @@
-// backend/notification-service/src/main/java/.../config/SecurityConfig.java
 package com.inmobiliaria.notification_service.config;
 
 import com.inmobiliaria.notification_service.security.UserContextFilter;
@@ -17,19 +16,25 @@ public class SecurityConfig {
   @Bean
   public SecurityFilterChain securityFilterChain(
       HttpSecurity http, UserContextFilter userContextFilter) throws Exception {
+    HasServiceNameAuthorizationManager internalOnly = new HasServiceNameAuthorizationManager();
+
     http.csrf(csrf -> csrf.disable())
         .authorizeHttpRequests(
             auth ->
-                auth
-                    // Solo POST a /notifications/in-app requiere X-Service-Name (llamadas internas)
-                    .requestMatchers(HttpMethod.POST, "/notifications/in-app")
-                    .access(new HasServiceNameAuthorizationManager())
-                    // GET, PUT, etc. para consultar y marcar como leídas: permitidas (el
-                    // UserContextFilter ya pondrá el usuario)
-                    .requestMatchers("/notifications/in-app/**")
+                auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll()
+                    .requestMatchers("/actuator/health")
+                    .permitAll()
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/notifications/in-app",
+                        "/notifications/credentials",
+                        "/notifications/mfa",
+                        "/notifications/send",
+                        "/notifications/send-attachment")
+                    .access(internalOnly)
                     .anyRequest()
-                    .permitAll())
+                    .authenticated())
         .addFilterBefore(userContextFilter, UsernamePasswordAuthenticationFilter.class);
     return http.build();
   }

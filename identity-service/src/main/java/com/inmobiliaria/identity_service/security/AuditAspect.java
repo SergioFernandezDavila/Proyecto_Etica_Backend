@@ -37,6 +37,15 @@ public class AuditAspect {
     }
 
     Object[] args = joinPoint.getArgs();
+    if (args.length > 0
+        && args[0]
+            instanceof com.inmobiliaria.identity_service.dto.request.ChangePasswordRequest req) {
+      return userRepository
+          .findByEmailNormalized(req.email().trim().toLowerCase())
+          .map(UserDocument::getId)
+          .orElse("UNKNOWN");
+    }
+
     if (args.length > 0 && args[0] instanceof String arg0) {
       // Si es USER_LOGOUT, el argumento es el refreshToken, no el userId
       // Pero el SecurityContext tiene el principal
@@ -58,6 +67,17 @@ public class AuditAspect {
           && result
               instanceof com.inmobiliaria.identity_service.dto.response.AuthResponse authResp) {
         performedById = authResp.userId();
+      }
+
+      if ("PASSWORD_CHANGE".equals(auditable.action())
+          && joinPoint.getArgs().length > 0
+          && joinPoint.getArgs()[0]
+              instanceof com.inmobiliaria.identity_service.dto.request.ChangePasswordRequest req) {
+        Optional<UserDocument> pwdUser =
+            userRepository.findByEmailNormalized(req.email().trim().toLowerCase());
+        if (pwdUser.isPresent()) {
+          performedById = pwdUser.get().getId();
+        }
       }
 
       String performedByEmail = "SYSTEM";
@@ -132,6 +152,7 @@ public class AuditAspect {
               "USER_LOGOUT",
               "SESSION_REFRESH",
               "PASSWORD_CHANGE",
+              "TEMP_PASSWORD_RESEND",
               "USER_ROLE_ASSIGN" ->
           "SECURITY";
       default -> "APPLICATION";

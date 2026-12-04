@@ -17,10 +17,22 @@ public class GlobalExceptionHandler {
 
   private final ResponseFactory responseFactory;
 
+  @ExceptionHandler(AccessDeniedException.class)
+  public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(responseFactory.forbidden(ex.getMessage()));
+  }
+
+  @ExceptionHandler(ResourceNotFoundException.class)
+  public ResponseEntity<ApiResponse<Void>> handleNotFound(ResourceNotFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(responseFactory.notFound(ex.getMessage()));
+  }
+
   @ExceptionHandler(EmailSendException.class)
   public ResponseEntity<ApiResponse<Void>> handleEmailSend(EmailSendException ex) {
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(responseFactory.error(ex.getMessage()));
+        .body(responseFactory.error("Failed to send notification email"));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
