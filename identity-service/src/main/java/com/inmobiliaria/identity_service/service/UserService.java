@@ -360,6 +360,27 @@ public class UserService {
           e.getMessage());
     }
 
+    try {
+      notificationClient.sendNotification(
+          NotificationClient.GenericNotificationRequest.builder()
+              .recipientId(saved.getEmailNormalized())
+              .type("USER_ROLES_MODIFIED")
+              .subject("Actualización de roles y permisos en tu cuenta")
+              .content(
+                  "Hola "
+                      + saved.getFullName()
+                      + ", se han modificado los roles asignados a tu cuenta ("
+                      + String.join(", ", request.roleIds())
+                      + "). Si no reconoces este cambio, contacta al Oficial de Seguridad (OSI).")
+              .channel("EMAIL")
+              .build());
+    } catch (Exception e) {
+      log.warn(
+          "Could not send role modification alert to {}: {}",
+          saved.getEmailNormalized(),
+          e.getMessage());
+    }
+
     return toResponse(saved);
   }
 

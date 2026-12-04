@@ -120,7 +120,13 @@ public class UserController {
 
   @DeleteMapping("/{id}")
   @PreAuthorize("@perm.has('users', 'delete')")
-  public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
+  public ResponseEntity<ApiResponse<Void>> delete(
+      @PathVariable String id,
+      @RequestHeader(value = "X-Confirm-Sensitive-Action", required = false) String confirmation) {
+    if (!"CONFIRMED".equalsIgnoreCase(confirmation)) {
+      throw new com.inmobiliaria.identity_service.exception.ValidationException(
+          "Esta operación es irreversible. Envíe el header X-Confirm-Sensitive-Action: CONFIRMED para confirmar.");
+    }
     userService.delete(id);
     return ResponseEntity.ok(responseFactory.deleted("User deleted successfully"));
   }

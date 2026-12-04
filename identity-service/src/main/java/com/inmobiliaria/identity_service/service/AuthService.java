@@ -4,6 +4,7 @@ import com.inmobiliaria.identity_service.client.NotificationClient;
 import com.inmobiliaria.identity_service.client.UserServiceClient;
 import com.inmobiliaria.identity_service.domain.AuditLog;
 import com.inmobiliaria.identity_service.domain.UserDocument;
+import com.inmobiliaria.identity_service.domain.UserSession;
 import com.inmobiliaria.identity_service.domain.UserStatus;
 import com.inmobiliaria.identity_service.domain.UserType;
 import com.inmobiliaria.identity_service.dto.request.ChangePasswordRequest;
@@ -17,6 +18,7 @@ import com.inmobiliaria.identity_service.exception.EmailSendException;
 import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
 import com.inmobiliaria.identity_service.exception.TemporaryPasswordExpiredException;
 import com.inmobiliaria.identity_service.exception.UnauthorizedException;
+import com.inmobiliaria.identity_service.repository.UserSessionRepository;
 import com.inmobiliaria.identity_service.security.Auditable;
 import com.inmobiliaria.identity_service.security.JwtService;
 import com.inmobiliaria.identity_service.security.PasswordPolicyValidator;
@@ -49,6 +51,7 @@ public class AuthService {
   private final TotpService totpService;
   private final PasswordPolicyValidator passwordPolicyValidator;
   private final AuditService auditService;
+  private final UserSessionRepository userSessionRepository;
 
   @Auditable(action = "USER_LOGIN", description = "User logged in")
   public AuthResponse login(LoginRequest request) {
@@ -268,6 +271,36 @@ public class AuthService {
     user.setLastLoginAt(Instant.now());
     userService.save(user);
 
+    String ipAddress = "UNKNOWN";
+    String userAgent = "UNKNOWN";
+    var attrs =
+        (org.springframework.web.context.request.ServletRequestAttributes)
+            org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+    if (attrs != null) {
+      var req = attrs.getRequest();
+      String forwarded = req.getHeader("X-Forwarded-For");
+      ipAddress =
+          (forwarded != null && !forwarded.isBlank())
+              ? forwarded.split(",")[0].trim()
+              : req.getRemoteAddr();
+      String ua = req.getHeader("User-Agent");
+      if (ua != null && !ua.isBlank()) {
+        userAgent = ua;
+      }
+    }
+
+    userSessionRepository.save(
+        UserSession.builder()
+            .userId(user.getId())
+            .userEmail(user.getEmailNormalized())
+            .refreshToken(refreshToken)
+            .ipAddress(ipAddress)
+            .userAgent(userAgent)
+            .createdAt(Instant.now())
+            .expiresAt(user.getRefreshTokenExpiresAt())
+            .revoked(false)
+            .build());
+
     List<String> roleCodes = roleClientService.resolveRoleCodes(user.getPrimaryRoleIds());
 
     UserPrincipal principal =
@@ -322,10 +355,25 @@ public class AuthService {
       throw new UnauthorizedException("Invalid or expired refresh token");
     }
 
+    UserSession activeSession =
+        userSessionRepository
+            .findByRefreshTokenAndRevokedFalse(refreshToken)
+            .orElseThrow(() -> new UnauthorizedException("Invalid or revoked refresh token"));
+
+    if (activeSession.getExpiresAt() == null
+        || activeSession.getExpiresAt().isBefore(Instant.now())) {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+
     String newRefreshToken = UUID.randomUUID().toString();
+    Instant newExpiresAt = Instant.now().plus(7, ChronoUnit.DAYS);
     user.setRefreshToken(newRefreshToken);
-    user.setRefreshTokenExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+    user.setRefreshTokenExpiresAt(newExpiresAt);
     userService.save(user);
+
+    activeSession.setRefreshToken(newRefreshToken);
+    activeSession.setExpiresAt(newExpiresAt);
+    userSessionRepository.save(activeSession);
 
     List<String> roleCodes = roleClientService.resolveRoleCodes(user.getPrimaryRoleIds());
 
@@ -354,6 +402,16 @@ public class AuthService {
       user.setRefreshTokenExpiresAt(null);
       userService.save(user);
     }
+
+    userSessionRepository
+        .findByRefreshTokenAndRevokedFalse(refreshToken)
+        .ifPresent(
+            session -> {
+              session.setRevoked(true);
+              session.setRevokedAt(Instant.now());
+              session.setRevokedBy(session.getUserId());
+              userSessionRepository.save(session);
+            });
   }
 
   @Auditable(action = "PASSWORD_CHANGE", description = "User changed password")
@@ -430,6 +488,18 @@ public class AuthService {
     user.setRefreshTokenExpiresAt(null);
 
     userService.save(user);
+
+    List<UserSession> activeSessions =
+        userSessionRepository.findByUserIdAndRevokedFalse(user.getId());
+    if (!activeSessions.isEmpty()) {
+      Instant now = Instant.now();
+      for (UserSession session : activeSessions) {
+        session.setRevoked(true);
+        session.setRevokedAt(now);
+        session.setRevokedBy(user.getId());
+      }
+      userSessionRepository.saveAll(activeSessions);
+    }
   }
 
   @Auditable(action = "TEMP_PASSWORD_RESEND", description = "Temporary password resent (24h)")

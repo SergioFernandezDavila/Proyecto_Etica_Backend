@@ -60,7 +60,12 @@ public class RoleController {
   @PutMapping("/matrix")
   @PreAuthorize("@perm.has('roles', 'update')")
   public ResponseEntity<ApiResponse<RoleMatrixResponse>> updateMatrix(
-      @Valid @RequestBody RoleMatrixBatchUpdateRequest request) {
+      @Valid @RequestBody RoleMatrixBatchUpdateRequest request,
+      @RequestHeader(value = "X-Confirm-Sensitive-Action", required = false) String confirmation) {
+    if (!"CONFIRMED".equalsIgnoreCase(confirmation)) {
+      throw new com.inmobiliaria.access_control_service.exception.ValidationException(
+          "Esta operación es irreversible. Envíe el header X-Confirm-Sensitive-Action: CONFIRMED para confirmar.");
+    }
     RoleMatrixResponse matrix = roleService.updateMatrix(request);
     return ResponseEntity.ok(
         responseFactory.success("Matriz de roles y permisos actualizada exitosamente", matrix));
@@ -125,7 +130,13 @@ public class RoleController {
 
   @DeleteMapping("/{id}")
   @PreAuthorize("@perm.has('roles', 'delete')")
-  public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
+  public ResponseEntity<ApiResponse<Void>> delete(
+      @PathVariable String id,
+      @RequestHeader(value = "X-Confirm-Sensitive-Action", required = false) String confirmation) {
+    if (!"CONFIRMED".equalsIgnoreCase(confirmation)) {
+      throw new com.inmobiliaria.access_control_service.exception.ValidationException(
+          "Esta operación es irreversible. Envíe el header X-Confirm-Sensitive-Action: CONFIRMED para confirmar.");
+    }
     roleService.delete(id);
     return ResponseEntity.ok(responseFactory.deleted("Role deleted successfully"));
   }
