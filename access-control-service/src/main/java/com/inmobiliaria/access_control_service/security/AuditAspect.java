@@ -162,11 +162,9 @@ public class AuditAspect {
     try {
       HttpServletRequest request = getHttpRequest();
       if (request != null) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-          ip = request.getHeader("Proxy-Client-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+        // IP fijada por el api-gateway (no se confía en X-Forwarded-For del cliente)
+        String ip = request.getHeader("X-Client-IP");
+        if (ip == null || ip.isBlank()) {
           ip = request.getRemoteAddr();
         }
         return ip;

@@ -6,7 +6,7 @@ spring:
     name: access-control-service
   data:
     mongodb:
-      uri: mongodb://${MONGO_USER:admin}:${MONGO_PASS:admin}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${ACCESS_CONTROL_DB:access_control_db}?authSource=${MONGO_AUTH_SOURCE:admin}
+      uri: mongodb://${MONGO_USER:admin}:${MONGO_PASS}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${ACCESS_CONTROL_DB:access_control_db}?authSource=${MONGO_AUTH_SOURCE:admin}
   cache:
     type: caffeine
 
@@ -14,12 +14,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health
 
 logging:
   level:
     root: ERROR
-    '[com.inmobiliaria.access_control_service]': DEBUG
+    '[com.inmobiliaria.access_control_service]': INFO
 
 eureka:
   client:

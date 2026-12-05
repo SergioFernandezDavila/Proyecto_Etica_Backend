@@ -60,9 +60,9 @@ public class AuditService {
           (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
       if (attrs != null) {
         HttpServletRequest req = attrs.getRequest();
-        String xForwardedFor = req.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-          return xForwardedFor.split(",")[0].trim();
+        String clientIp = req.getHeader("X-Client-IP");
+        if (clientIp != null && !clientIp.isBlank()) {
+          return clientIp.trim();
         }
         return req.getRemoteAddr();
       }

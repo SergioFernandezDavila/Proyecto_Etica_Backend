@@ -73,22 +73,23 @@ public class AuthService {
     }
     log.debug("User found: ID={}, Status={}", user.getId(), user.getStatus());
 
-    if (user.getStatus() == UserStatus.LOCKED) {
+    // SEGURIDAD (A07): el estado de la cuenta (bloqueada/inactiva) solo se revela si la
+    // contraseña es correcta; de lo contrario respuesta genérica (evita enumeración de usuarios).
+    if (user.getStatus() != UserStatus.ACTIVE) {
+      boolean passwordOk = passwordEncoder.matches(request.password(), user.getPasswordHash());
       auditService.record(
           AuditLog.builder()
               .category("SECURITY")
-              .action("LOGIN_BLOCKED")
+              .action(user.getStatus() == UserStatus.LOCKED ? "LOGIN_BLOCKED" : "LOGIN_INACTIVE")
               .userId(user.getId())
               .userEmail(user.getEmailNormalized())
-              .details("Intento de acceso a cuenta bloqueada")
+              .details("Intento de acceso a cuenta con estado " + user.getStatus())
               .status("FAILURE")
               .build());
-      throw new UnauthorizedException("Account is locked. Contact the OSI administrator.");
-    }
-
-    if (user.getStatus() != UserStatus.ACTIVE) {
-      log.warn("Login failed: user {} is not active (Status: {})", user.getId(), user.getStatus());
-      throw new UnauthorizedException("User is not active");
+      if (passwordOk && user.getStatus() == UserStatus.LOCKED) {
+        throw new UnauthorizedException("Account is locked. Contact the OSI administrator.");
+      }
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -278,11 +279,8 @@ public class AuthService {
             org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
     if (attrs != null) {
       var req = attrs.getRequest();
-      String forwarded = req.getHeader("X-Forwarded-For");
-      ipAddress =
-          (forwarded != null && !forwarded.isBlank())
-              ? forwarded.split(",")[0].trim()
-              : req.getRemoteAddr();
+      String clientIp = req.getHeader("X-Client-IP");
+      ipAddress = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : req.getRemoteAddr();
       String ua = req.getHeader("User-Agent");
       if (ua != null && !ua.isBlank()) {
         userAgent = ua;

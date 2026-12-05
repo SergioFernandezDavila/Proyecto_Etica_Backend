@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.AfterThrowing;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -142,6 +143,43 @@ public class AuditAspect {
     }
   }
 
+  /** Registra operaciones auditables que fallan (A09). Los logins ya se auditan en AuthService. */
+  @AfterThrowing(pointcut = "@annotation(auditable)", throwing = "ex")
+  public void auditFailedAction(JoinPoint joinPoint, Auditable auditable, Throwable ex) {
+    try {
+      if (auditable.action().startsWith("USER_LOGIN")) {
+        return;
+      }
+      Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+      String performedById = (auth != null) ? String.valueOf(auth.getPrincipal()) : "SYSTEM";
+      String performedByEmail = "SYSTEM";
+      String performedByName = "SYSTEM";
+      if (!"SYSTEM".equals(performedById) && !"anonymousUser".equals(performedById)) {
+        Optional<UserDocument> performer = userRepository.findById(performedById);
+        if (performer.isPresent()) {
+          performedByEmail = performer.get().getEmailNormalized();
+          performedByName = performer.get().getFullName();
+        }
+      }
+      String reason = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+      AuditLog auditLog =
+          AuditLog.builder()
+              .category(resolveCategory(auditable.action()))
+              .action(auditable.action())
+              .performedBy(performedById)
+              .performedByEmail(performedByEmail)
+              .performedByName(performedByName)
+              .timestamp(Instant.now())
+              .details(auditable.description() + " | Error: " + reason)
+              .ipAddress(getClientIp())
+              .status("FAILURE")
+              .build();
+      auditLogRepository.save(auditLog);
+    } catch (Exception e) {
+      log.error("Failed to generate failure audit log: {}", e.getMessage(), e);
+    }
+  }
+
   private String resolveCategory(String action) {
     if (action == null) {
       return "APPLICATION";
@@ -179,14 +217,9 @@ public class AuditAspect {
           (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
       if (attributes != null) {
         HttpServletRequest request = attributes.getRequest();
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-          ip = request.getHeader("Proxy-Client-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-          ip = request.getHeader("WL-Proxy-Client-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+        // IP fijada por el api-gateway (no se confía en X-Forwarded-For del cliente)
+        String ip = request.getHeader("X-Client-IP");
+        if (ip == null || ip.isBlank()) {
           ip = request.getRemoteAddr();
         }
         return ip;

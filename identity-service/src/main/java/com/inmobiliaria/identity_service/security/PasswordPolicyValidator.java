@@ -54,7 +54,7 @@ public class PasswordPolicyValidator {
     }
 
     String lowerPass = newPassword.toLowerCase();
-    if (COMMON_PASSWORDS.contains(lowerPass)) {
+    if (COMMON_PASSWORDS.contains(lowerPass) || isWeakPattern(lowerPass)) {
       throw new ValidationException("La contraseña es demasiado común o trivial.");
     }
 
@@ -95,6 +95,74 @@ public class PasswordPolicyValidator {
         }
       }
     }
+  }
+
+  private static final Set<String> BANNED_WORDS =
+      Set.of(
+          "password",
+          "passw0rd",
+          "p@ssword",
+          "p@ssw0rd",
+          "admin",
+          "administrator",
+          "qwerty",
+          "asdfgh",
+          "zxcvbn",
+          "welcome",
+          "bienvenid",
+          "contrasena",
+          "contraseña",
+          "inmobiliaria",
+          "letmein",
+          "iloveyou",
+          "changeme",
+          "cambiame",
+          "temporal",
+          "secret",
+          "football",
+          "monkey",
+          "dragon",
+          "master",
+          "login",
+          "abc123",
+          "osi#seguridad");
+
+  private static final String[] SEQUENCES = {
+    "0123456789", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm"
+  };
+
+  /** Rechaza palabras prohibidas, caracteres repetidos y secuencias triviales (A07). */
+  private boolean isWeakPattern(String lowerPass) {
+    for (String word : BANNED_WORDS) {
+      if (lowerPass.contains(word)) {
+        return true;
+      }
+    }
+    // 4 o más caracteres idénticos consecutivos (ej. aaaa, 1111)
+    for (int i = 0; i + 3 < lowerPass.length(); i++) {
+      char c = lowerPass.charAt(i);
+      if (lowerPass.charAt(i + 1) == c
+          && lowerPass.charAt(i + 2) == c
+          && lowerPass.charAt(i + 3) == c) {
+        return true;
+      }
+    }
+    // secuencias de 5 o más caracteres (12345, abcde, qwert), en ambos sentidos
+    for (String seq : SEQUENCES) {
+      String rev = new StringBuilder(seq).reverse().toString();
+      for (int i = 0; i + 5 <= seq.length(); i++) {
+        String part = seq.substring(i, i + 5);
+        if (lowerPass.contains(part)) {
+          return true;
+        }
+      }
+      for (int i = 0; i + 5 <= rev.length(); i++) {
+        if (lowerPass.contains(rev.substring(i, i + 5))) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   public String generateCompliantPassword() {

@@ -36,9 +36,7 @@ public class AuthenticationFilter
           "/api/v1/auth/2fa/verify-login",
           "/api/v1/auth/logout",
           "/api/v1/auth/refresh",
-          "/api/v1/auth/change-password",
-          "/api/v1/auth/forgot-password",
-          "/api/v1/auth/reset-password");
+          "/api/v1/auth/change-password");
 
   public AuthenticationFilter() {
     super(Config.class);
@@ -51,6 +49,13 @@ public class AuthenticationFilter
         return chain.filter(exchange);
       }
       String path = exchange.getRequest().getURI().getPath();
+
+      // SEGURIDAD (A09): la IP del cliente la fija el gateway; nunca se confía en la del cliente
+      var remote = exchange.getRequest().getRemoteAddress();
+      final String clientIp =
+          (remote != null && remote.getAddress() != null)
+              ? remote.getAddress().getHostAddress()
+              : "UNKNOWN";
 
       // SEGURIDAD (Mediación completa): eliminar SIEMPRE headers internos que un cliente intente
       // inyectar
@@ -70,6 +75,8 @@ public class AuthenticationFilter
                     httpHeaders.remove("X-User-Role");
                     httpHeaders.remove("X-User-Name");
                     httpHeaders.remove("X-Agent-Id");
+                    httpHeaders.remove("X-Client-IP");
+                    httpHeaders.set("X-Client-IP", clientIp);
                   })
               .build();
       exchange = exchange.mutate().request(sanitizedRequest).build();

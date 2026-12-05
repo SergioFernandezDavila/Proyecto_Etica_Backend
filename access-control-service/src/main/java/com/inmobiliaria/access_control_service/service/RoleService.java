@@ -110,7 +110,11 @@ public class RoleService {
 
     document.setCreatedAt(Instant.now());
     document.setUpdatedAt(Instant.now());
-    document.setCreatedBy("system");
+    Authentication creatorAuth = SecurityContextHolder.getContext().getAuthentication();
+    document.setCreatedBy(
+        creatorAuth != null && creatorAuth.getName() != null && !creatorAuth.getName().isBlank()
+            ? creatorAuth.getName()
+            : "system");
 
     return toResponse(roleRepository.save(document));
   }

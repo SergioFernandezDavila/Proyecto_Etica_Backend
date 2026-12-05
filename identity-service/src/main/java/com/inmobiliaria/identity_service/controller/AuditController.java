@@ -30,6 +30,7 @@ public class AuditController {
   @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<ApiResponse<List<AuditLog>>> getAuditLogs(
       @RequestParam(required = false) String userId,
+      @RequestParam(required = false) String performedBy,
       @RequestParam(required = false) String action,
       @RequestParam(required = false) String status,
       @RequestParam(required = false) String category,
@@ -42,6 +43,8 @@ public class AuditController {
 
     Query query = new Query();
     if (userId != null && !userId.isBlank()) query.addCriteria(Criteria.where("userId").is(userId));
+    if (performedBy != null && !performedBy.isBlank())
+      query.addCriteria(Criteria.where("performedBy").is(performedBy));
     if (action != null && !action.isBlank()) query.addCriteria(Criteria.where("action").is(action));
     if (status != null && !status.isBlank())
       query.addCriteria(Criteria.where("status").is(status.trim().toUpperCase()));
