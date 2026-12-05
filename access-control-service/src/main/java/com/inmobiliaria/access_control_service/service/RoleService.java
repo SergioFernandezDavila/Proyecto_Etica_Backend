@@ -650,6 +650,7 @@ public class RoleService {
         List<String> allModules =
             List.of(
                 "users",
+                "roles",
                 "properties",
                 "visits",
                 "operations",
@@ -711,6 +712,14 @@ public class RoleService {
                   .accessType(AccessType.RBAC)
                   .build());
         }
+        // Lectura de roles para consultar opciones al abrir formularios
+        agentPerms.add(
+            PermissionEntry.builder()
+                .resource("roles")
+                .action("read")
+                .scope(ScopeType.ANY)
+                .accessType(AccessType.RBAC)
+                .build());
         RoleDocument agent =
             RoleDocument.builder()
                 .id("rol_agent")

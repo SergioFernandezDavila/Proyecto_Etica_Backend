@@ -1,6 +1,7 @@
 package com.inmobiliaria.identity_service.controller;
 
 import com.inmobiliaria.identity_service.domain.AuditLog;
+import com.inmobiliaria.identity_service.domain.UserDocument;
 import com.inmobiliaria.identity_service.domain.UserSession;
 import com.inmobiliaria.identity_service.domain.UserStatus;
 import com.inmobiliaria.identity_service.dto.response.ApiResponse;
@@ -50,10 +51,27 @@ public class SecurityDashboardController {
     Instant now = Instant.now();
     Instant last24h = now.minus(24, ChronoUnit.HOURS);
 
+    long totalUsers = userRepository.count();
+    long activeUsers =
+        mongoTemplate.count(
+            new Query(Criteria.where("status").is(UserStatus.ACTIVE)), UserDocument.class);
+    long inactiveUsers =
+        mongoTemplate.count(
+            new Query(Criteria.where("status").is(UserStatus.INACTIVE)), UserDocument.class);
+    long lockedAccounts =
+        mongoTemplate.count(
+            new Query(Criteria.where("status").is(UserStatus.LOCKED)), UserDocument.class);
+    long expiredPasswords =
+        mongoTemplate.count(
+            new Query(Criteria.where("passwordExpiresAt").lt(now)), UserDocument.class);
+    long mfaEnabledUsers =
+        mongoTemplate.count(
+            new Query(Criteria.where("twoFactorEnabled").is(true)), UserDocument.class);
+
     List<UserResponse> lockedUsers =
         userService.findAll(UserStatus.LOCKED, "", PageRequest.of(0, 50)).getContent();
 
-    long activeSessionsCount =
+    long activeSessions =
         userSessionRepository.findByRevokedFalseAndExpiresAtAfterOrderByCreatedAtDesc(now).size();
 
     Query failedQuery =
@@ -71,8 +89,13 @@ public class SecurityDashboardController {
 
     SecurityDashboardResponse dashboard =
         new SecurityDashboardResponse(
-            lockedUsers.size(),
-            activeSessionsCount,
+            totalUsers,
+            activeUsers,
+            inactiveUsers,
+            lockedAccounts,
+            expiredPasswords,
+            mfaEnabledUsers,
+            activeSessions,
             failedLoginsLast24h,
             lockedUsers,
             recentEvents);

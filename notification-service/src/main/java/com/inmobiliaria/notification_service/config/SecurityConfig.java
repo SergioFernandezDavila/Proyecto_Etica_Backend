@@ -14,8 +14,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain securityFilterChain(
-      HttpSecurity http, UserContextFilter userContextFilter) throws Exception {
+  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
     HasServiceNameAuthorizationManager internalOnly = new HasServiceNameAuthorizationManager();
 
     http.csrf(csrf -> csrf.disable())
@@ -35,7 +34,7 @@ public class SecurityConfig {
                     .access(internalOnly)
                     .anyRequest()
                     .authenticated())
-        .addFilterBefore(userContextFilter, UsernamePasswordAuthenticationFilter.class);
+        .addFilterBefore(new UserContextFilter(), UsernamePasswordAuthenticationFilter.class);
     return http.build();
   }
 }
