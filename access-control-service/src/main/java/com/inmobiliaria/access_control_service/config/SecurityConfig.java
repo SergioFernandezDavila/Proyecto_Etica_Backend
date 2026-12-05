@@ -33,7 +33,7 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/actuator/health")
                     .permitAll()
-                    .requestMatchers("/roles/list", "/roles/validate")
+                    .requestMatchers("/roles/list", "/roles/validate", "/roles/me/permissions")
                     .access(
                         (authenticationSupplier, context) -> {
                           String serviceName = context.getRequest().getHeader("X-Service-Name");

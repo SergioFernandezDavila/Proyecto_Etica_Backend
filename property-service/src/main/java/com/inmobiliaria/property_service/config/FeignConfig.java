@@ -14,21 +14,26 @@ public class FeignConfig {
   @Bean
   public RequestInterceptor requestInterceptor() {
     return template -> {
+      template.header("X-Service-Name", "property-service");
+
       ServletRequestAttributes attributes =
           (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
       if (attributes != null) {
         HttpServletRequest request = attributes.getRequest();
 
         String authHeader = request.getHeader("Authorization");
-        if (authHeader != null) {
+        if (authHeader != null && !template.headers().containsKey("Authorization")) {
           template.header("Authorization", authHeader);
         }
 
-        template.header("X-Auth-User-Id", request.getHeader("X-Auth-User-Id"));
+        String userId = request.getHeader("X-Auth-User-Id");
+        if (userId != null && !template.headers().containsKey("X-Auth-User-Id")) {
+          template.header("X-Auth-User-Id", userId);
+        }
 
         // Propagate roles but strip ROLE_ prefix to maintain a single contract
         String rolesHeader = request.getHeader("X-Auth-Roles");
-        if (rolesHeader != null) {
+        if (rolesHeader != null && !template.headers().containsKey("X-Auth-Roles")) {
           String cleanRoles = rolesHeader.replace("ROLE_", "");
           template.header("X-Auth-Roles", cleanRoles);
         }
