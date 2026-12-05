@@ -14,14 +14,11 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class AlertConfig {
   @Id private String id = "DEFAULT";
 
-  // Configuración para recordatorios individuales
   private boolean enableIndividualReminders = false;
-  private int anticipationMinutes = 60; // 30, 60 o 90 minutos
+  private int anticipationMinutes = 60;
 
-  // Configuración para resumen diario
   private boolean enableDailySummary = true;
-  private LocalDate lastDailyNotificationDate; // Para evitar duplicados en el día
+  private LocalDate lastDailyNotificationDate;
 
-  // Canal de notificación (reservado para futuro)
   private String channel = "IN_APP";
 }

@@ -26,17 +26,17 @@ public class AgentAvailability {
   @Id private String id;
   private String agentId;
 
-  private SlotType type; // RECURRING, EXCEPTION
+  private SlotType type;
 
-  private DayOfWeek dayOfWeek; // MONDAY, TUESDAY, etc. (Used if type == RECURRING)
+  private DayOfWeek dayOfWeek;
 
-  private LocalDate specificDate; // e.g. 2026-12-25 (Used if type == EXCEPTION)
+  private LocalDate specificDate;
 
-  private LocalTime startTime; // e.g. 08:30
-  private LocalTime endTime; // e.g. 12:30
+  private LocalTime startTime;
+  private LocalTime endTime;
 
   @com.fasterxml.jackson.annotation.JsonProperty("isAvailable")
-  private boolean isAvailable; // true = working hours, false = blocked/holiday/leave
+  private boolean isAvailable;
 
   private String notes;
 

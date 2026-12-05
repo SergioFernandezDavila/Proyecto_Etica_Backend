@@ -19,11 +19,11 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class AvailabilityTemplate {
 
   @Id private String id;
-  private String name; // e.g. "Standard Office Hours"
+  private String name;
   private String description;
 
   @com.fasterxml.jackson.annotation.JsonProperty("isStandard")
-  private boolean isStandard; // true for default standard template
+  private boolean isStandard;
 
   private List<TemplateSlot> slots;
 

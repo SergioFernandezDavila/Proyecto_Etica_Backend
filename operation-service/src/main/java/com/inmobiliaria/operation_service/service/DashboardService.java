@@ -26,7 +26,6 @@ public class DashboardService {
   public DashboardResumenDto obtenerResumenGlobal() {
     log.info("Calculando resumen global del dashboard (Sin Caché)");
 
-    // 1. Total de Inmuebles Activos (Excluyendo VENDIDO, ELIMINADO, RETIRADO)
     var propertyReport = propertyClient.getInventoryReport();
     long inmueblesActivos = 0;
     if (propertyReport != null && propertyReport.getData() != null) {
@@ -39,9 +38,8 @@ public class DashboardService {
       }
     }
 
-    // 2. Visitas programadas para el resto de la semana
     Instant now = Instant.now();
-    Instant endOfWeek = now.plus(7, ChronoUnit.DAYS); // Aproximación a 7 días
+    Instant endOfWeek = now.plus(7, ChronoUnit.DAYS);
     int totalVisitas = 0;
     try {
       var visitResponse = visitClient.getCalendar(now, endOfWeek);
@@ -52,7 +50,6 @@ public class DashboardService {
       log.error("Error obteniendo visitas del calendario: {}", e.getMessage());
     }
 
-    // 3. Operaciones en curso (PENDING, ACTIVE)
     long operacionesEnCurso = operationRepository.countByStatusIn(List.of("PENDING", "ACTIVE"));
 
     return DashboardResumenDto.builder()

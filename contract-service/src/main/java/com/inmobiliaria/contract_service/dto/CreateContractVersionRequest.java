@@ -5,9 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-// ============================================================
-// REQUEST DTO - Crear nueva versión de contrato
-// ============================================================
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -21,7 +18,6 @@ public class CreateContractVersionRequest {
 
   private String changeDescription;
 
-  // Extraídos del JWT por el servicio (no los envía el cliente)
   private String authorId;
   private String authorName;
   private String authorRole;

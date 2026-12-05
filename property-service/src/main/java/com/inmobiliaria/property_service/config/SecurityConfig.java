@@ -12,7 +12,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity // <-- Esto activa el funcionamiento de @PreAuthorize
+@EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -24,16 +24,13 @@ public class SecurityConfig {
         .sessionManagement(
             session ->
                 session.sessionCreationPolicy(
-                    org.springframework.security.config.http.SessionCreationPolicy
-                        .STATELESS)) // Desactivar CSRF para microservicios stateless
+                    org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
                 auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll()
                     .anyRequest()
-                    .authenticated() // Todas las rutas requieren estar autenticado vía Gateway
-            )
-        // Añadimos nuestro filtro personalizado antes del filtro de autenticación estándar
+                    .authenticated())
         .addFilterBefore(userContextFilter, UsernamePasswordAuthenticationFilter.class);
 
     return http.build();

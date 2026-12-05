@@ -48,8 +48,6 @@ public class AuditAspect {
     }
 
     if (args.length > 0 && args[0] instanceof String arg0) {
-      // Si es USER_LOGOUT, el argumento es el refreshToken, no el userId
-      // Pero el SecurityContext tiene el principal
       return arg0;
     }
 
@@ -94,7 +92,6 @@ public class AuditAspect {
 
       String affectedUserId = extractAffectedUserId(joinPoint, result);
 
-      // Especial para LOGOUT: el argumento es el token, pero queremos el ID del usuario que logueó
       if ("USER_LOGOUT".equals(auditable.action()) && !"anonymousUser".equals(principal)) {
         affectedUserId = performedById;
       } else if ("UNKNOWN".equals(affectedUserId) && "USER_LOGIN".equals(auditable.action())) {
@@ -112,13 +109,10 @@ public class AuditAspect {
         }
       }
 
-      // Obtener IP address
       String ipAddress = getClientIp();
 
-      // Construir detalles adicionales
       String details = buildDetails(joinPoint, auditable, result);
 
-      // Crear y guardar log de auditoría
       AuditLog auditLog =
           AuditLog.builder()
               .category(resolveCategory(auditable.action()))
@@ -143,7 +137,6 @@ public class AuditAspect {
     }
   }
 
-  /** Registra operaciones auditables que fallan (A09). Los logins ya se auditan en AuthService. */
   @AfterThrowing(pointcut = "@annotation(auditable)", throwing = "ex")
   public void auditFailedAction(JoinPoint joinPoint, Auditable auditable, Throwable ex) {
     try {
@@ -201,7 +194,6 @@ public class AuditAspect {
     StringBuilder details = new StringBuilder();
     details.append(auditable.description());
 
-    // Añadir información adicional basada en la acción
     if (result != null
         && result instanceof com.inmobiliaria.identity_service.dto.response.UserResponse userResp) {
       if (details.length() > 0 && !details.toString().endsWith(".")) details.append(". ");
@@ -217,7 +209,6 @@ public class AuditAspect {
           (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
       if (attributes != null) {
         HttpServletRequest request = attributes.getRequest();
-        // IP fijada por el api-gateway (no se confía en X-Forwarded-For del cliente)
         String ip = request.getHeader("X-Client-IP");
         if (ip == null || ip.isBlank()) {
           ip = request.getRemoteAddr();

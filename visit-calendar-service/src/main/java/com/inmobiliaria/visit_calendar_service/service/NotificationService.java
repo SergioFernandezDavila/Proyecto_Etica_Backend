@@ -19,7 +19,6 @@ public class NotificationService {
 
   private final NotificationClient notificationClient;
 
-  // Notifica al agente por solicitud de visita (ya existente)
   public boolean notifyAgentOfVisitRequest(VisitRequest visitRequest) {
     try {
       Map<String, Object> payload =
@@ -59,7 +58,6 @@ public class NotificationService {
     return false;
   }
 
-  // Notifica al propietario del inmueble cuando se programa una visita
   public void notifyPropertyOwner(String ownerEmail, String ownerName, CreateVisitRequest visit) {
     SendNotificationRequest req =
         new SendNotificationRequest(
@@ -82,10 +80,10 @@ public class NotificationService {
     try {
       SendInAppNotificationRequest request =
           new SendInAppNotificationRequest(
-              ownerId, // recipientId
-              "VISIT_" + interactionType.name(), // type
+              ownerId,
+              "VISIT_" + interactionType.name(),
               interactionType,
-              null, // involvedUserIds
+              null,
               subject,
               content,
               details);

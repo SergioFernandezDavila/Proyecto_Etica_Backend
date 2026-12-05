@@ -29,12 +29,6 @@ public class ReCaptchaService {
   @Value("${app.recaptcha.enabled:true}")
   private boolean enabled;
 
-  /**
-   * Verifies a reCAPTCHA v2 token against Google's API.
-   *
-   * @param token the token received from the frontend widget
-   * @throws UnauthorizedException if the token is invalid or verification fails
-   */
   public void verify(String token) {
     if (!enabled) {
       log.debug("reCAPTCHA verification is disabled, skipping.");
@@ -46,8 +40,6 @@ public class ReCaptchaService {
       throw new UnauthorizedException("reCAPTCHA token is required");
     }
 
-    // Google siteverify requires parameters as application/x-www-form-urlencoded
-    // body
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
 

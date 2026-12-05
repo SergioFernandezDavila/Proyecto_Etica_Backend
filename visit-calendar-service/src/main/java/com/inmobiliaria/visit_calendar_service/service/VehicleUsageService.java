@@ -26,14 +26,12 @@ public class VehicleUsageService {
   private final UsageRecordRepository usageRecordRepository;
   private final VehicleRepository vehicleRepository;
 
-  /** Registra el uso de un vehículo asociado a una visita completada. */
   public void recordUsage(Visit visit, Double mileage) {
     if (visit.getVehicleId() == null) {
       log.debug("La visita {} no tiene vehículo asignado, saltando registro de uso", visit.getId());
       return;
     }
 
-    // Calcular duración: (endTime - startTime) + travelTimeGo + travelTimeBack
     long visitDurationMinutes =
         Duration.between(visit.getStartTime(), visit.getEndTime()).toMinutes();
     int totalTravelMinutes =
@@ -73,7 +71,6 @@ public class VehicleUsageService {
     List<VehicleUsageSummaryDTO> summaries = new ArrayList<>();
 
     for (Vehicle v : allVehicles) {
-      // Si se filtró por un vehículo específico, ignorar los demás
       if (vehicleId != null && !vehicleId.isBlank() && !v.getId().equals(vehicleId)) {
         continue;
       }

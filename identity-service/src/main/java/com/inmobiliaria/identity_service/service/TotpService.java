@@ -23,14 +23,12 @@ public class TotpService {
   private static final String BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-  /** Generates a 20-byte cryptographically secure random Base32 secret key. */
   public String generateSecret() {
     byte[] buffer = new byte[20];
     SECURE_RANDOM.nextBytes(buffer);
     return encodeBase32(buffer);
   }
 
-  /** Generates the standard otpauth URI recognized by Google Authenticator. */
   public String generateOtpAuthUrl(String issuer, String accountName, String secret) {
     String cleanIssuer = issuer.trim();
     String cleanAccount = accountName.trim();
@@ -39,7 +37,6 @@ public class TotpService {
         cleanIssuer, cleanAccount, secret, cleanIssuer, CODE_DIGITS, TIME_STEP_SECONDS);
   }
 
-  /** Generates a PNG QR Code image as a Base64 data URI string. */
   public String generateQrCodeDataUri(String otpAuthUrl) {
     try {
       QRCodeWriter qrCodeWriter = new QRCodeWriter();
@@ -54,9 +51,6 @@ public class TotpService {
     }
   }
 
-  /**
-   * Validates a 6-digit TOTP code against the secret with a +/- 1 time-step window for clock drift.
-   */
   public boolean verifyCode(String secret, String code) {
     if (secret == null || code == null || code.trim().length() != CODE_DIGITS) {
       return false;
@@ -66,7 +60,6 @@ public class TotpService {
       byte[] keyBytes = decodeBase32(secret.trim().toUpperCase());
       long currentWindow = System.currentTimeMillis() / 1000L / TIME_STEP_SECONDS;
 
-      // Check current window and +/- 1 window for clock drift
       for (int i = -1; i <= 1; i++) {
         long window = currentWindow + i;
         if (generateTotpCode(keyBytes, window).equals(code.trim())) {

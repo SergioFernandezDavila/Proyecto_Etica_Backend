@@ -135,13 +135,11 @@ public class UserController {
   public ResponseEntity<ApiResponse<List<UserResponse>>> getAdmins(
       @RequestHeader(value = "X-Service-Name", required = false) String serviceName) {
 
-    // Permitir acceso interno desde visit-calendar-service
     if ("visit-calendar-service".equals(serviceName)) {
       List<UserResponse> admins = userService.findAllByUserType(UserType.ADMIN);
       return ResponseEntity.ok(responseFactory.success("Admins retrieved successfully", admins));
     }
 
-    // Para cualquier otra llamada, exigir rol ADMIN
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null
         && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {

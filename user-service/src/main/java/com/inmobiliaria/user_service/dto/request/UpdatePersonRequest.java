@@ -1,4 +1,3 @@
-// REEMPLAZAR el archivo completo:
 package com.inmobiliaria.user_service.dto.request;
 
 import java.time.LocalDate;
@@ -18,7 +17,6 @@ public record UpdatePersonRequest(
     String preferredContactMethod,
     String budget,
     String assignedAgentId,
-    // Campos nuevos
     String preferredZone,
     String preferredPropertyType,
     Integer preferredRooms) {}

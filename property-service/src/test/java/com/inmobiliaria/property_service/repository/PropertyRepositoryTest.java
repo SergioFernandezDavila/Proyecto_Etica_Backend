@@ -30,11 +30,9 @@ class PropertyRepositoryTest {
   @BeforeEach
   @SuppressWarnings("unused")
   void setUp() {
-    // Clean up before each test - skip if MongoDB auth fails
     try {
       propertyRepository.deleteAll();
     } catch (Exception e) {
-      // MongoDB may require authentication - skip cleanup if unavailable
     }
 
     testProperty =
@@ -54,16 +52,11 @@ class PropertyRepositoryTest {
             .build();
   }
 
-  // Note: These tests interact with an actual MongoDB instance (embedded or test container).
-  // They verify that the repository methods correctly persist and query data.
-
   @Test
   @DisplayName("save should persist property")
   void testSaveProperty() {
-    // Act
     PropertyDocument saved = propertyRepository.save(testProperty);
 
-    // Assert
     assertNotNull(saved.getId());
     assertEquals("Test Property", saved.getTitle());
     assertTrue(propertyRepository.existsById(saved.getId()));
@@ -72,13 +65,10 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("findById should return property")
   void testFindById() {
-    // Arrange
     PropertyDocument saved = propertyRepository.save(testProperty);
 
-    // Act
     var result = propertyRepository.findById(saved.getId());
 
-    // Assert
     assertTrue(result.isPresent());
     assertEquals("Test Property", result.get().getTitle());
   }
@@ -86,7 +76,6 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("findByDeletedFalse should return non-deleted properties")
   void testFindByDeletedFalse() {
-    // Arrange
     propertyRepository.save(testProperty);
     PropertyDocument deletedProperty =
         PropertyDocument.builder()
@@ -105,10 +94,8 @@ class PropertyRepositoryTest {
             .build();
     propertyRepository.save(deletedProperty);
 
-    // Act
     List<PropertyDocument> result = propertyRepository.findByDeletedFalse();
 
-    // Assert
     assertEquals(1, result.size());
     assertEquals("Test Property", result.get(0).getTitle());
   }
@@ -116,14 +103,11 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("findByAssignedAgentIdAndDeletedFalse should return agent's active properties")
   void testFindByAssignedAgentIdAndDeletedFalse() {
-    // Arrange
     propertyRepository.save(testProperty);
 
-    // Act
     List<PropertyDocument> result =
         propertyRepository.findByAssignedAgentIdAndDeletedFalse("agent-123");
 
-    // Assert
     assertEquals(1, result.size());
     assertEquals("agent-123", result.get(0).getAssignedAgentId());
     assertFalse(result.get(0).isDeleted());
@@ -132,13 +116,10 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("findByOwnerIdAndDeletedFalse should return owner's active properties")
   void testFindByOwnerIdAndDeletedFalse() {
-    // Arrange
     propertyRepository.save(testProperty);
 
-    // Act
     List<PropertyDocument> result = propertyRepository.findByOwnerIdAndDeletedFalse("owner-123");
 
-    // Assert
     assertEquals(1, result.size());
     assertEquals("owner-123", result.get(0).getOwnerId());
     assertFalse(result.get(0).isDeleted());
@@ -147,7 +128,6 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("findByAssignedAgentId should return all agent's properties")
   void testFindByAssignedAgentId() {
-    // Arrange
     propertyRepository.save(testProperty);
     PropertyDocument deletedByAgent =
         PropertyDocument.builder()
@@ -166,23 +146,18 @@ class PropertyRepositoryTest {
             .build();
     propertyRepository.save(deletedByAgent);
 
-    // Act
     List<PropertyDocument> result = propertyRepository.findByAssignedAgentId("agent-123");
 
-    // Assert
     assertEquals(2, result.size());
   }
 
   @Test
   @DisplayName("findByOwnerId should return all owner's properties")
   void testFindByOwnerId() {
-    // Arrange
     propertyRepository.save(testProperty);
 
-    // Act
     List<PropertyDocument> result = propertyRepository.findByOwnerId("owner-123");
 
-    // Assert
     assertEquals(1, result.size());
     assertEquals("owner-123", result.get(0).getOwnerId());
   }
@@ -190,13 +165,10 @@ class PropertyRepositoryTest {
   @Test
   @DisplayName("delete should remove property")
   void testDeleteProperty() {
-    // Arrange
     PropertyDocument saved = propertyRepository.save(testProperty);
 
-    // Act
     propertyRepository.delete(saved);
 
-    // Assert
     assertFalse(propertyRepository.existsById(saved.getId()));
   }
 }

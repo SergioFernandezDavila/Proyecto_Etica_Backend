@@ -22,7 +22,6 @@ public class OwnerProfileService {
   public PersonResponse createOwnerProfile(CreateOwnerRequest request) {
     log.info("Creating owner profile for taxId: {}", request.taxId());
 
-    // Verificar CI duplicado
     personRepository
         .findOwnerByTaxId(request.taxId().trim())
         .ifPresent(
@@ -31,13 +30,11 @@ public class OwnerProfileService {
                   "An owner with CI " + request.taxId() + " already exists");
             });
 
-    // Verificar email duplicado
     if (personRepository.existsByEmail(request.email().trim().toLowerCase())) {
       throw new ResourceAlreadyExistsException(
           "A person with email " + request.email() + " already exists");
     }
 
-    // Validar que la fecha de nacimiento sea razonable
     LocalDate minDate = LocalDate.now().minusYears(120);
     LocalDate maxDate = LocalDate.now().minusYears(18);
     if (request.birthDate().isBefore(minDate) || request.birthDate().isAfter(maxDate)) {
@@ -54,20 +51,19 @@ public class OwnerProfileService {
             request.phone().trim(),
             request.email().trim().toLowerCase(),
             PersonType.OWNER,
-            null, // roleIds
-            null, // department
-            null, // position
-            null, // hireDate
+            null,
+            null,
+            null,
+            null,
             request.taxId().trim(),
             request.address().trim(),
             request.propertyIds(),
-            null, // preferredContactMethod
-            null, // budget
-            null, // assignedAgentId
-            null, // preferredZone
-            null, // preferredPropertyType
-            null // preferredRooms
-            );
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
 
     return personService.create(genericRequest);
   }

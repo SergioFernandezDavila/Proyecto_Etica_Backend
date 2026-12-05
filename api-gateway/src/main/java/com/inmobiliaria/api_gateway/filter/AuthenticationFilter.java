@@ -29,7 +29,6 @@ public class AuthenticationFilter
 
   @Autowired private ObjectMapper objectMapper;
 
-  // Endpoints that do not require authentication
   private static final List<String> OPEN_ENDPOINTS =
       List.of(
           "/api/v1/auth/login",
@@ -50,15 +49,12 @@ public class AuthenticationFilter
       }
       String path = exchange.getRequest().getURI().getPath();
 
-      // SEGURIDAD (A09): la IP del cliente la fija el gateway; nunca se confía en la del cliente
       var remote = exchange.getRequest().getRemoteAddress();
       final String clientIp =
           (remote != null && remote.getAddress() != null)
               ? remote.getAddress().getHostAddress()
               : "UNKNOWN";
 
-      // SEGURIDAD (Mediación completa): eliminar SIEMPRE headers internos que un cliente intente
-      // inyectar
       var sanitizedRequest =
           exchange
               .getRequest()
@@ -101,7 +97,6 @@ public class AuthenticationFilter
           jwtUtil.validateToken(token);
           Claims claims = jwtUtil.getClaims(token);
 
-          // Bloquear tokens de alcance restringido (ej. 2FA_PRE_AUTH o PASSWORD_CHANGE_ONLY)
           String scope = claims.get("scope", String.class);
           if (scope != null && !scope.isBlank()) {
             return onError(

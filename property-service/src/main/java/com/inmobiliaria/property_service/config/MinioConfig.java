@@ -14,7 +14,6 @@ public class MinioConfig {
   @Bean
   @Primary
   public MinioClient minioClient() {
-    // Internal client uses docker hostname (minio:9000)
     return MinioClient.builder()
         .endpoint(minioProperties.endpoint())
         .credentials(minioProperties.accessKey(), minioProperties.secretKey())
@@ -23,8 +22,6 @@ public class MinioConfig {
 
   @Bean(name = "externalMinioClient")
   public MinioClient externalMinioClient() {
-    // External client uses external hostname (127.0.0.1:9000) and EXPLICIT REGION
-    // Explicit region prevents connection attempts during pre-signed URL generation
     return MinioClient.builder()
         .endpoint(minioProperties.externalEndpoint())
         .region("us-east-1")

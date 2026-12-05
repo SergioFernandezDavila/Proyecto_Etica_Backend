@@ -11,17 +11,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * Clases DTO para el visit-calendar-service. Separadas en clases estáticas internas para mantener
- * el código organizado.
- */
 public class VisitCalendarDTOs {
 
-  // =========================================================
-  //  HU1 + HU2: CalendarEvent DTOs
-  // =========================================================
-
-  /** Request para crear un evento de visita (HU2 - programar visita). */
   @Data
   @Builder
   @NoArgsConstructor
@@ -51,7 +42,6 @@ public class VisitCalendarDTOs {
     private String notes;
   }
 
-  /** Response del GET /calendar con lista de eventos y metadatos. */
   @Data
   @Builder
   @NoArgsConstructor
@@ -64,7 +54,6 @@ public class VisitCalendarDTOs {
     private int myEvents;
   }
 
-  /** Response cuando hay un conflicto de horario (HU1 PA2 / HU2 PA2). */
   @Data
   @Builder
   @NoArgsConstructor
@@ -74,17 +63,11 @@ public class VisitCalendarDTOs {
     private String message;
     private List<Visit> conflictingEvents;
 
-    /** Sugerencia de horario alternativo */
     private Instant suggestedStartTime;
 
     private Instant suggestedEndTime;
   }
 
-  // =========================================================
-  //  HU3: VisitRequest DTOs (cliente solicita visita)
-  // =========================================================
-
-  /** Request del cliente para solicitar una cita (HU3). */
   @Data
   @Builder
   @NoArgsConstructor
@@ -122,7 +105,6 @@ public class VisitCalendarDTOs {
     private String message;
   }
 
-  /** Response de la solicitud de visita del cliente. */
   @Data
   @Builder
   @NoArgsConstructor
@@ -156,10 +138,6 @@ public class VisitCalendarDTOs {
     private Instant customEndTime;
     private String vehicleId;
   }
-
-  // =========================================================
-  //  Respuesta genérica de error/éxito
-  // =========================================================
 
   @Data
   @Builder

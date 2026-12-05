@@ -15,33 +15,31 @@ import lombok.NoArgsConstructor;
 public class DocumentMetadata {
 
   private String id;
-  private String documentType; // "EXCLUSIVITY_CONTRACT", "ID_DOCUMENT", etc.
+  private String documentType;
   private String originalFileName;
-  private String objectKey; // MinIO object key
-  private String publicUrl; // Permanent public URL (for reference)
+  private String objectKey;
+  private String publicUrl;
   private Long fileSize;
   private String mimeType;
   private Instant uploadedAt;
-  private String uploadedBy; // Agent ID who uploaded
+  private String uploadedBy;
   private String uploadedByName;
-  private DocumentStatus status; // PENDING, ACTIVE, EXPIRED, REJECTED
+  private DocumentStatus status;
 
-  @Builder.Default
-  private Set<String> accessPolicy = new HashSet<>(); // Roles or user IDs with access
+  @Builder.Default private Set<String> accessPolicy = new HashSet<>();
 
-  private Instant validUntil; // For time-limited documents
+  private Instant validUntil;
 
   public enum DocumentStatus {
-    PENDING, // Uploaded but not yet validated
-    ACTIVE, // Valid and active
-    EXPIRED, // Contract expired
-    REJECTED // Rejected by admin
+    PENDING,
+    ACTIVE,
+    EXPIRED,
+    REJECTED
   }
 
   public enum DocumentType {
-    EXCLUSIVITY_CONTRACT, // PDF
-    PROPERTY_IMAGE, // JPG, PNG, WebP
-    ID_DOCUMENT, // PDF/Image
-    // ... others
+    EXCLUSIVITY_CONTRACT,
+    PROPERTY_IMAGE,
+    ID_DOCUMENT,
   }
 }

@@ -18,16 +18,12 @@ public class ContractVersionService {
 
   private final ContractVersionRepository contractVersionRepository;
 
-  // ----------------------------------------------------------------
-  // Crear nueva versión (solo ADMINISTRADOR)
-  // ----------------------------------------------------------------
   public ContractVersionResponse createVersion(
       String operationId, CreateContractVersionRequest request, String userRole) {
     if (!"ADMIN".equalsIgnoreCase(userRole)) {
       throw new SecurityException("Solo los administradores pueden crear versiones de contrato");
     }
 
-    // Calcular número de versión: busca la última y suma 1
     int nextVersionNumber =
         contractVersionRepository
             .findTopByOperationIdOrderByVersionNumberDesc(operationId)
@@ -58,9 +54,6 @@ public class ContractVersionService {
     return toResponse(saved);
   }
 
-  // ----------------------------------------------------------------
-  // Listar todas las versiones de un contrato
-  // ----------------------------------------------------------------
   public List<ContractVersionResponse> getVersionsByOperation(String operationId) {
     List<ContractVersion> versions =
         contractVersionRepository.findByOperationIdOrderByVersionNumberAsc(operationId);
@@ -69,9 +62,6 @@ public class ContractVersionService {
     return versions.stream().map(this::toResponse).collect(Collectors.toList());
   }
 
-  // ----------------------------------------------------------------
-  // Obtener una versión específica por ID
-  // ----------------------------------------------------------------
   public ContractVersionResponse getVersionById(String versionId) {
     ContractVersion version =
         contractVersionRepository
@@ -83,9 +73,6 @@ public class ContractVersionService {
     return toResponse(version);
   }
 
-  // ----------------------------------------------------------------
-  // Mapper model → response DTO
-  // ----------------------------------------------------------------
   private ContractVersionResponse toResponse(ContractVersion v) {
     return ContractVersionResponse.builder()
         .id(v.getId())

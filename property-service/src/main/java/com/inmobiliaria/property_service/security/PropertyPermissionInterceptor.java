@@ -25,7 +25,6 @@ public class PropertyPermissionInterceptor implements HandlerInterceptor {
   public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
       throws IOException {
     String uri = request.getRequestURI();
-    // Esperamos ruta: /properties/{id}/images/upload
     String[] parts = uri.split("/");
     if (parts.length < 4) {
       response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Ruta de resource inválida");
@@ -58,29 +57,24 @@ public class PropertyPermissionInterceptor implements HandlerInterceptor {
             .map(GrantedAuthority::getAuthority)
             .collect(Collectors.toSet());
 
-    // Lógica de permisos por rol
     boolean isAdmin = roles.contains("ROLE_ADMIN");
     boolean isAgent = roles.contains("ROLE_AGENT");
     boolean isAssignedAgent = userId.equalsIgnoreCase(property.getAssignedAgentId());
 
-    // Admin siempre tiene acceso
     if (isAdmin) {
       return true;
     }
 
-    // Agente asignado tiene acceso
     if (isAssignedAgent) {
       return true;
     }
 
-    // Agente general tiene acceso si está en la política de acceso
     boolean isGeneralAgentAllowed = isAgent && property.getAccessPolicy().contains("ROLE_AGENT");
 
     if (isGeneralAgentAllowed) {
       return true;
     }
 
-    // Verificar políticas específicas de usuario o rol
     boolean isAllowedByPolicy =
         property.getAccessPolicy().stream()
             .anyMatch(

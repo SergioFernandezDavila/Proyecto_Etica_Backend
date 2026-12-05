@@ -22,13 +22,12 @@ public class UpcomingVisitsService {
     if (customMinutes != null && customMinutes > 0) {
       minutes = customMinutes;
     } else {
-      minutes = config.getAnticipationMinutes(); // ← Cambiado de getAnticipationHours()
+      minutes = config.getAnticipationMinutes();
     }
 
     Instant now = Instant.now();
-    Instant limit = now.plus(minutes, ChronoUnit.MINUTES); // ← Sumar minutos
+    Instant limit = now.plus(minutes, ChronoUnit.MINUTES);
 
-    // Visitas donde el usuario es agente o propietario (simplificado: solo por agentId)
     return visitRepository.findByAgentIdAndStartTimeBetweenAndStatus(
         userId, now, limit, Visit.EventStatus.SCHEDULED);
   }

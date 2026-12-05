@@ -16,17 +16,14 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class OperationDocument extends BaseDocument {
   @Id private String id;
 
-  // Property Snapshot
   private String propertyId;
   private String propertyName;
   private String propertyType;
   private String operationType;
 
-  // Financial Snapshot
   private Double finalPrice;
   private String currency;
 
-  // Participants Snapshot
   private String clientId;
   private String clientName;
   private String agentId;
@@ -34,7 +31,6 @@ public class OperationDocument extends BaseDocument {
   private String ownerId;
   private String ownerName;
 
-  // Business Context
   private String department;
   private String status;
   private String notes;

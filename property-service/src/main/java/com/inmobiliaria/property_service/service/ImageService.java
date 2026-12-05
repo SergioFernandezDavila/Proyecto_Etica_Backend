@@ -148,7 +148,6 @@ public class ImageService {
       String mimeType,
       Boolean isPrimary) {
 
-    // Strict key scoping validation
     String expectedPrefix = String.format("properties/%s/images/pending/", propertyId);
     if (!objectKey.startsWith(expectedPrefix)) {
       throw new ValidationException(
@@ -160,7 +159,6 @@ public class ImageService {
             .findById(propertyId)
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + propertyId));
 
-    // Retrieve true metadata from storage instead of trusting client
     Map<String, Object> metadata = storageService.getObjectMetadata(imagesBucket, objectKey);
     Long trueSize = (Long) metadata.get("size");
     String trueMimeType = (String) metadata.get("contentType");
@@ -170,7 +168,6 @@ public class ImageService {
       throw new ValidationException("Uploaded file exceeds size limit");
     }
 
-    // Move from pending to confirmed folder
     String finalObjectKey = objectKey.replace("/pending/", "/");
     storageService.moveObject(imagesBucket, objectKey, finalObjectKey);
 
@@ -295,7 +292,7 @@ public class ImageService {
       ImageMetadata img = imageMap.get(id);
       if (img != null) {
         img.setDisplayOrder(i);
-        img.setIsPrimary(i == 0); // The first image becomes primary
+        img.setIsPrimary(i == 0);
         reordered.add(img);
         imageMap.remove(id);
       }
@@ -426,8 +423,6 @@ public class ImageService {
       return;
     }
 
-    // Public visibility: if the property is in an active state, images are accessible to all
-    // authenticated users
     PropertyStatus status = property.getStatus();
     if (status == PropertyStatus.DISPONIBLE
         || status == PropertyStatus.RESERVADO

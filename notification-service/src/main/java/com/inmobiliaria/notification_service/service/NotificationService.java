@@ -87,7 +87,7 @@ public class NotificationService {
       helper.setFrom(mailPropertiesConfig.getFrom());
       helper.setTo(req.recipientId());
       helper.setSubject(req.subject());
-      helper.setText(req.content(), false); // plain text body
+      helper.setText(req.content(), false);
 
       byte[] attachmentBytes = Base64.getDecoder().decode(req.attachmentBase64());
       ByteArrayResource resource = new ByteArrayResource(attachmentBytes);
@@ -118,7 +118,6 @@ public class NotificationService {
     }
   }
 
-  // NotificationService.java (añadir)
   public NotificationResponse sendInAppNotification(SendInAppNotificationRequest request) {
     NotificationDocument doc =
         NotificationDocument.builder()
@@ -133,11 +132,11 @@ public class NotificationService {
             .status(NotificationStatus.PENDING)
             .retryCount(0)
             .createdAt(LocalDateTime.now())
-            .deliveredAt(null) // se seteará en el dispatcher
+            .deliveredAt(null)
             .readStatus(false)
             .build();
 
-    notificationDispatcher.send(doc); // asíncrono, marcará deliveredAt y status=SENT
+    notificationDispatcher.send(doc);
     return new NotificationResponse("In-app notification queued", NotificationStatus.PENDING);
   }
 

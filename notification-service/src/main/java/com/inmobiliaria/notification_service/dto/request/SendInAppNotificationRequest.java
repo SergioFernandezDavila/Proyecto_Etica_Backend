@@ -7,11 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 public record SendInAppNotificationRequest(
-    @NotBlank String recipientId, // ID del usuario destino
-    @NotBlank String type, // tipo de notificación (ej. "VISIT_SCHEDULED")
+    @NotBlank String recipientId,
+    @NotBlank String type,
     @NotNull InteractionType interactionType,
-    List<String> involvedUserIds, // opcional, otros usuarios implicados
-    String subject, // opcional, título
+    List<String> involvedUserIds,
+    String subject,
     @NotBlank String content,
-    Map<String, Object> details // opcional, datos adicionales
-    ) {}
+    Map<String, Object> details) {}

@@ -33,14 +33,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Controlador REST para el calendario compartido y la programación de visitas.
- *
- * <p>HU1: GET /calendar → Visualizar calendario del equipo HU2: POST /visits → Programar una visita
- * GET /visits/conflict-check → Verificar conflicto antes de crear GET /visits/agenda/{day} → Agenda
- * del día de un agente (PA3 HU2) PATCH /visits/{id}/cancel → Cancelar una visita GET /visits/{id} →
- * Detalle de un evento
- */
 @Slf4j
 @RestController
 @RequiredArgsConstructor
@@ -79,23 +71,6 @@ public class CalendarController {
         visit.getFechaRegistroResultado());
   }
 
-  // -----------------------------------------------------------------------
-  // HU1: Visualizar calendario compartido del equipo
-  // -----------------------------------------------------------------------
-
-  /**
-   * GET /calendar
-   *
-   * <p>Devuelve el calendario del equipo en el rango de fechas indicado. Parámetros opcionales de
-   * filtro: agentId, propertyId. El header X-Agent-Id identifica al agente autenticado para marcar
-   * sus propios eventos como ownEvent=true (diferenciación visual, PA1).
-   *
-   * <p>PA1: ver visitas de todo el equipo, propias destacadas PA3: filtrar por propiedad → solo
-   * eventos de ese inmueble
-   *
-   * <p>Ejemplos: GET /calendar?from=2025-06-01T00:00:00&to=2025-06-07T23:59:59 GET
-   * /calendar?propertyId=abc123&from=...&to=... GET /calendar?agentId=xyz&from=...&to=...
-   */
   @GetMapping("/calendar")
   public ResponseEntity<ApiResponse<CalendarResponse>> getCalendar(
       @RequestHeader(value = "X-Auth-User-Id", required = false) String requestingAgentId,
@@ -113,19 +88,6 @@ public class CalendarController {
         responseFactory.success("Calendario obtenido correctamente", response));
   }
 
-  // -----------------------------------------------------------------------
-  // HU2: Programar visita
-  // -----------------------------------------------------------------------
-
-  /**
-   * POST /visits
-   *
-   * <p>Programa una nueva visita. Valida que el inmueble no tenga conflicto de horario (PA2). Al
-   * confirmarse, aparece en el calendario compartido (PA1).
-   *
-   * <p>Body: CreateVisitRequest Response 201: Visit (la visita creada) Response 409:
-   * ConflictResponse (si hay conflicto de horario)
-   */
   @PostMapping("/visits")
   public ResponseEntity<ApiResponse<Visit>> createVisit(
       @Valid @RequestBody CreateVisitRequest request) {
@@ -142,14 +104,6 @@ public class CalendarController {
         .body(responseFactory.created("Visita programada exitosamente", created));
   }
 
-  /**
-   * GET /visits/conflict-check
-   *
-   * <p>Verifica si existe conflicto de horario ANTES de enviar el formulario. Permite al frontend
-   * alertar al usuario (PA2 HU1 + PA2 HU2) sin crear el evento.
-   *
-   * <p>Params: propertyId, startTime, endTime
-   */
   @GetMapping("/visits/conflict-check")
   public ResponseEntity<ApiResponse<ConflictResponse>> checkConflict(
       @RequestParam String propertyId,
@@ -165,12 +119,6 @@ public class CalendarController {
             result.isHasConflict() ? "Conflicto detectado" : "Horario disponible", result));
   }
 
-  /**
-   * GET /visits/agenda
-   *
-   * <p>Agenda del día de un agente específico (PA3 HU2). Param: agentId, day (ISO datetime del día
-   * a consultar)
-   */
   @GetMapping("/visits/agenda")
   public ResponseEntity<ApiResponse<List<Visit>>> getDayAgenda(
       @RequestParam String agentId, @RequestParam Instant day) {
@@ -180,7 +128,6 @@ public class CalendarController {
     return ResponseEntity.ok(responseFactory.success("Agenda obtenida correctamente", agenda));
   }
 
-  /** GET /visits/{id} Detalle de un evento de visita. */
   @GetMapping("/visits/{id}")
   public ResponseEntity<ApiResponse<Visit>> getVisitById(
       @PathVariable String id,
@@ -190,7 +137,6 @@ public class CalendarController {
     return ResponseEntity.ok(responseFactory.success("Evento encontrado", event));
   }
 
-  /** GET /visits/property/{propertyId} Devuelve el historial de visitas de un inmueble. */
   @GetMapping("/visits/property/{propertyId}")
   public ResponseEntity<ApiResponse<List<Visit>>> getVisitsByProperty(
       @PathVariable String propertyId) {
@@ -198,18 +144,6 @@ public class CalendarController {
     return ResponseEntity.ok(responseFactory.success("Historial de visitas obtenido", visits));
   }
 
-  /**
-   * GET /properties/{id}/visits/history Devuelve el historial de visitas completadas de una
-   * propiedad con estadísticas (conteo y porcentaje de visitas interesadas).
-   *
-   * <p>Parámetros opcionales: - date_since: Filtrar desde esta fecha (ISO Instant) - date_until:
-   * Filtrar hasta esta fecha (ISO Instant) - page: Número de página (0-based, default: 0) -
-   * page_size: Tamaño de página (10, 20 o 30, default: 10)
-   *
-   * <p>Response incluye: - Lista paginada de visitas realizadas - Conteo de visitas interesadas -
-   * Porcentaje de visitas interesadas - Información de paginación - Mensaje descriptivo si no hay
-   * visitas
-   */
   @GetMapping("/properties/{id}/visits/history")
   public ResponseEntity<ApiResponse<VisitHistoryResponse>> getVisitHistory(
       @PathVariable String id,
@@ -226,7 +160,6 @@ public class CalendarController {
         pageNumber,
         pageSize);
 
-    // Validar que pageSize sea uno de los valores permitidos
     if (pageSize != 10 && pageSize != 20 && pageSize != 30) {
       return ResponseEntity.badRequest()
           .body(
@@ -250,7 +183,6 @@ public class CalendarController {
     return ResponseEntity.ok(responseFactory.success(successMessage, history));
   }
 
-  /** PATCH /visits/{id}/cancel Cancela una visita (solo el agente dueño). */
   @PatchMapping("/visits/{id}/cancel")
   public ResponseEntity<ApiResponse<Visit>> cancelVisit(
       @PathVariable String id, @RequestHeader("X-Auth-User-Id") String agentId) {
@@ -259,24 +191,12 @@ public class CalendarController {
     return ResponseEntity.ok(responseFactory.success("Visita cancelada", cancelled));
   }
 
-  // -----------------------------------------------------------------------
-  // Endpoints de vehículos
-  // -----------------------------------------------------------------------
-
-  /**
-   * GET /visits/{visitId}/vehicle-assignment Recupera los detalles de asignación de vehículo y
-   * tránsito de una visita (evento).
-   */
   @GetMapping("/visits/{visitId}/vehicle-assignment")
   public ResponseEntity<ApiResponse<Visit>> getVehicleAssignment(@PathVariable String visitId) {
     Visit event = vehicleService.getVisitWithAssignment(visitId);
     return ResponseEntity.ok(responseFactory.success("Asignación de vehículo recuperada", event));
   }
 
-  /**
-   * POST /visits/{visitId}/vehicle Asigna un vehículo a una visita con tiempos flexibles de
-   * desplazamiento.
-   */
   @PostMapping("/visits/{visitId}/vehicle")
   public ResponseEntity<ApiResponse<Visit>> assignVehicle(
       @PathVariable String visitId, @RequestBody VehicleAssignmentRequest request) {
@@ -291,20 +211,6 @@ public class CalendarController {
         responseFactory.success("Vehículo asignado a la visita exitosamente", updatedEvent));
   }
 
-  // -----------------------------------------------------------------------
-  // Endpoints de reprogramación (desde Sprint3_DEV)
-  // -----------------------------------------------------------------------
-
-  /**
-   * Reschedules a cancelled visit by creating a new SCHEDULED visit.
-   *
-   * <p>Returns 201 with the new visit data on success. Returns 404 if the original visit does not
-   * exist. Returns 409 if the visit is not in CANCELLED status (PA3). Returns 422 if the agent or
-   * property is unavailable at the new time.
-   *
-   * <p>API: POST /visits/{id}/reschedule Body: { "newDateTime": "2025-07-10T10:00:00", "notes":
-   * "..." }
-   */
   @PostMapping("/visits/{id}/reschedule")
   public ResponseEntity<?> rescheduleVisit(
       @PathVariable String id,
@@ -321,21 +227,12 @@ public class CalendarController {
     }
   }
 
-  /**
-   * Returns all visits created by rescheduling the given original visit. Used by the frontend to
-   * render the "View rescheduled visit" link.
-   *
-   * <p>API: GET /visits/{id}/rescheduled
-   */
   @GetMapping("/visits/{id}/rescheduled")
   public ResponseEntity<List<Visit>> getRescheduledVisits(@PathVariable String id) {
     List<Visit> rescheduled = rescheduleService.getRescheduledVisits(id);
     return ResponseEntity.ok(rescheduled);
   }
 
-  // -----------------------------------------------------------------------
-  // Clase interna para request de vehículo
-  // -----------------------------------------------------------------------
   @lombok.Data
   public static class VehicleAssignmentRequest {
     private String vehicleId;

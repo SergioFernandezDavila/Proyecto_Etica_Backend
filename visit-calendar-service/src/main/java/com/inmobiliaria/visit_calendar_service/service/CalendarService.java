@@ -28,12 +28,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/**
- * Servicio de lógica de negocio para el calendario de visitas.
- *
- * <p>HU1: Visualizar calendario compartido con filtros (agente, fecha, propiedad). HU2: Programar
- * visita validando disponibilidad y detectando conflictos.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -47,21 +41,6 @@ public class CalendarService {
   private final ObjectMapper objectMapper;
   private final AgentAvailabilityService agentAvailabilityService;
 
-  // =====================================================================
-  // HU1: GET /calendar — Visualizar calendario compartido del equipo
-  // =====================================================================
-
-  /**
-   * PA1: Retorna todos los eventos del calendario en un rango de fechas. Los eventos del agente
-   * autenticado se marcan con ownEvent=true (para resaltarlos visualmente). PA3: Si se pasa
-   * propertyId, filtra solo por esa propiedad.
-   *
-   * @param requestingAgentId ID del agente autenticado (para marcar sus propios eventos)
-   * @param from Inicio del rango de fechas
-   * @param to Fin del rango de fechas
-   * @param agentId Filtro opcional por agente específico
-   * @param propertyId Filtro opcional por propiedad específica
-   */
   public CalendarResponse getCalendar(
       String requestingAgentId, Instant from, Instant to, String agentId, String propertyId) {
 
@@ -75,13 +54,10 @@ public class CalendarService {
     List<CalendarEvent> events;
 
     if (propertyId != null && !propertyId.isBlank()) {
-      // PA3: Filtro por propiedad específica
       events = calendarEventRepository.findByPropertyIdAndDateRange(propertyId, from, to);
     } else if (agentId != null && !agentId.isBlank()) {
-      // Filtro por agente específico
       events = calendarEventRepository.findByAgentIdAndDateRange(agentId, from, to);
     } else {
-      // Vista completa del equipo
       events = calendarEventRepository.findByDateRange(from, to);
     }
 
@@ -101,19 +77,10 @@ public class CalendarService {
         .build();
   }
 
-  // =====================================================================
-  // HU2: POST /visits — Programar visita con validación de conflictos
-  // =====================================================================
-
-  /**
-   * PA2: Valida si existe conflicto de horario ANTES de crear el evento. Retorna detalles del
-   * conflicto y una sugerencia de horario alternativo.
-   */
   public ConflictResponse checkConflict(
       String propertyId, String agentId, Instant startTime, Instant endTime) {
     validateDateRange(startTime, endTime);
 
-    // 1. Verificar disponibilidad del agente primero (Sprint 5)
     if (agentId != null && !agentId.isBlank()) {
       try {
         agentAvailabilityService.checkAgentAvailability(agentId, startTime, endTime);
@@ -125,7 +92,6 @@ public class CalendarService {
             .build();
       }
 
-      // 1b. Check if agent is busy (has conflicting scheduled visits)
       List<CalendarEvent> agentConflicts =
           calendarEventRepository.findConflictingEventsForAgent(agentId, startTime, endTime);
       if (!agentConflicts.isEmpty()) {
@@ -138,7 +104,6 @@ public class CalendarService {
       }
     }
 
-    // 2. Verificar conflictos del inmueble
     List<CalendarEvent> conflicts =
         calendarEventRepository.findConflictingEventsForNew(propertyId, startTime, endTime);
 
@@ -150,7 +115,6 @@ public class CalendarService {
           .build();
     }
 
-    // Sugerir horario después del último evento conflictivo
     Instant suggestedStart =
         conflicts.stream()
             .map(CalendarEvent::getEndTime)
@@ -173,20 +137,13 @@ public class CalendarService {
         .build();
   }
 
-  /**
-   * PA1 + PA2 + PA3 de HU2: Crea un nuevo evento de visita en el calendario. Lanza
-   * ScheduleConflictException si ya existe un conflicto de horario. La visita aparece
-   * automáticamente en el calendario compartido (PA1).
-   */
   public Visit createVisit(CreateVisitRequest request) {
     validateDateRange(request.getStartTime(), request.getEndTime());
 
-    // 1. Validar disponibilidad del agente (Sprint 5)
     if (request.getAgentId() != null && !request.getAgentId().isBlank()) {
       agentAvailabilityService.checkAgentAvailability(
           request.getAgentId(), request.getStartTime(), request.getEndTime());
 
-      // Check if agent is busy
       List<CalendarEvent> agentConflicts =
           calendarEventRepository.findConflictingEventsForAgent(
               request.getAgentId(), request.getStartTime(), request.getEndTime());
@@ -198,7 +155,6 @@ public class CalendarService {
       }
     }
 
-    // Verificar conflictos de horario (PA2)
     List<CalendarEvent> conflicts =
         calendarEventRepository.findConflictingEventsForNew(
             request.getPropertyId(), request.getStartTime(), request.getEndTime());
@@ -247,7 +203,6 @@ public class CalendarService {
     return toResponse(saved, request.getAgentId());
   }
 
-  /** PA3 de HU2: Obtiene la agenda del día para un agente específico. */
   public List<Visit> getAgentDayAgenda(String agentId, Instant day) {
     Instant dayStart = day.truncatedTo(ChronoUnit.DAYS);
     Instant dayEnd = dayStart.plus(1, ChronoUnit.DAYS).minus(1, ChronoUnit.NANOS);
@@ -256,29 +211,11 @@ public class CalendarService {
     return events.stream().map(e -> toResponse(e, agentId)).collect(Collectors.toList());
   }
 
-  /**
-   * Obtiene todas las visitas de una propiedad específica. Usado por el frontend para mostrar el
-   * historial de visitas en el detalle del inmueble.
-   */
   public List<Visit> getVisitsByProperty(String propertyId) {
     log.debug("Obteniendo historial de visitas para la propiedad: {}", propertyId);
     return visitRepository.findByPropertyId(propertyId);
   }
 
-  /**
-   * HU de historial de visitas: Obtiene el historial de visitas completadas de una propiedad con
-   * estadísticas (conteo y porcentaje de "INTERESADO").
-   *
-   * <p>PA1: Retorna lista cronológica (más recientes primero) con fecha, hora y resultado. PA2:
-   * Mensaje descriptivo si no hay visitas. PA3: Paginación de 10, 20 o 30 elementos.
-   *
-   * @param propertyId ID de la propiedad
-   * @param dateSince Fecha desde (opcional)
-   * @param dateUntil Fecha hasta (opcional)
-   * @param pageNumber Número de página (0-based)
-   * @param pageSize Tamaño de página (10, 20 o 30)
-   * @return VisitHistoryResponse con visitas completadas y estadísticas
-   */
   public VisitHistoryResponse getVisitHistory(
       String propertyId,
       Instant dateSince,
@@ -295,15 +232,13 @@ public class CalendarService {
         pageNumber,
         pageSize);
 
-    // Validar parámetros de paginación
     if (pageNumber == null || pageNumber < 0) {
       pageNumber = 0;
     }
     if (pageSize == null || (pageSize != 10 && pageSize != 20 && pageSize != 30)) {
-      pageSize = 10; // Default
+      pageSize = 10;
     }
 
-    // Obtener todas las visitas completadas con filtro de fechas si es necesario
     List<CalendarEvent> allCompletedVisits;
     long totalInterestedCount;
     long totalVisitCount;
@@ -326,18 +261,15 @@ public class CalendarService {
               propertyId, CalendarEvent.EventStatus.COMPLETED);
     }
 
-    // Ordenar por fecha descendente (más recientes primero)
     allCompletedVisits.sort((a, b) -> b.getStartTime().compareTo(a.getStartTime()));
 
-    // Si no hay visitas, retornar respuesta con mensaje descriptivo
     if (allCompletedVisits.isEmpty()) {
       VisitHistoryResponse response =
           VisitHistoryResponse.builder()
               .visits(List.of())
               .totalVisits(0L)
               .interestedCount(0L)
-              .interestedPercentage(
-                  java.math.BigDecimal.ZERO) // Usar BigDecimal para mantener precisión
+              .interestedPercentage(java.math.BigDecimal.ZERO)
               .pageNumber(pageNumber)
               .pageSize(pageSize)
               .totalPages(0)
@@ -346,7 +278,6 @@ public class CalendarService {
       return response;
     }
 
-    // Calcular porcentaje de visitas interesadas
     java.math.BigDecimal interestedPercentage =
         totalVisitCount > 0
             ? java.math.BigDecimal.valueOf(totalInterestedCount)
@@ -357,7 +288,6 @@ public class CalendarService {
                 .multiply(java.math.BigDecimal.valueOf(100))
             : java.math.BigDecimal.ZERO;
 
-    // Aplicar paginación
     int totalPages = (int) Math.ceil((double) allCompletedVisits.size() / pageSize);
     int startIndex = pageNumber * pageSize;
     int endIndex = Math.min(startIndex + pageSize, allCompletedVisits.size());
@@ -390,7 +320,6 @@ public class CalendarService {
     return response;
   }
 
-  /** Obtiene un evento por ID. */
   public Visit getById(String id, String requestingAgentId) {
     CalendarEvent event =
         calendarEventRepository
@@ -399,7 +328,6 @@ public class CalendarService {
     return toResponse(event, requestingAgentId);
   }
 
-  /** Cancela un evento (solo el agente dueño puede cancelar el suyo). */
   public Visit cancelEvent(String id, String agentId) {
     CalendarEvent event =
         calendarEventRepository
@@ -418,10 +346,6 @@ public class CalendarService {
 
     return toResponse(saved, agentId);
   }
-
-  // =====================================================================
-  // Helpers
-  // =====================================================================
 
   private void notifyOwnerAboutVisit(CalendarEvent event, String action) {
     try {
@@ -442,7 +366,6 @@ public class CalendarService {
         return;
       }
       String ownerId = property.ownerId();
-      // Obtener nombre del propietario
       PersonResponse owner = personClient.getPersonByAuthUserId(ownerId);
       String ownerName =
           (owner != null && owner.fullName() != null) ? owner.fullName() : "Propietario";
@@ -496,14 +419,12 @@ public class CalendarService {
     }
   }
 
-  /** Convierte un Visit a VisitResponse (record DTO). */
   private VisitResponse toVisitResponse(CalendarEvent event) {
     Visit.ResultadoVisita resultado = null;
     if (event.getResultado() != null) {
       try {
         resultado = Visit.ResultadoVisita.valueOf(event.getResultado());
       } catch (IllegalArgumentException e) {
-        // Ignorar si el resultado no coincide con el enum
       }
     }
 
@@ -547,15 +468,12 @@ public class CalendarService {
       try {
         visit.setResultado(Visit.ResultadoVisita.valueOf(event.getResultado()));
       } catch (IllegalArgumentException e) {
-        // Ignorar si el resultado no coincide con el enum
       }
     }
     visit.setObservaciones(event.getObservaciones());
     visit.setFechaRegistroResultado(event.getFechaRegistroResultado());
 
-    // PA1 de HU1: marca visualmente los eventos del agente autenticado
     visit.setOwnEvent(requestingAgentId != null && requestingAgentId.equals(event.getAgentId()));
-    // Inicializar históricos vacíos
     visit.setReassignmentHistory(new ArrayList<>());
     visit.setReschedulingHistory(new ArrayList<>());
     visit.setOriginVisitId(null);

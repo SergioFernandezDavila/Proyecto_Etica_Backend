@@ -18,7 +18,6 @@ public class FeignConfig {
       if (attributes != null) {
         HttpServletRequest request = attributes.getRequest();
 
-        // Propagate standard Auth headers
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null) {
           requestTemplate.header("Authorization", authHeader);
@@ -34,7 +33,6 @@ public class FeignConfig {
           requestTemplate.header("X-Auth-Roles", rolesHeader);
         }
 
-        // Also propagate X-Agent-Id if present (specific to visit-calendar-service)
         String agentIdHeader = request.getHeader("X-Agent-Id");
         if (agentIdHeader != null) {
           requestTemplate.header("X-Agent-Id", agentIdHeader);

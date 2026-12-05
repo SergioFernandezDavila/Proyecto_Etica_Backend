@@ -14,9 +14,6 @@ public interface NotificationClient {
   @PostMapping("/notifications/send")
   ResponseEntity<Void> sendNotification(@RequestBody SendNotificationRequest request);
 
-  // Note: These specific endpoints are called by legacy code but might not exist in
-  // notification-service.
-  // They are kept for compatibility during migration.
   @PostMapping("/notifications/visit-request")
   ResponseEntity<String> notifyVisitRequest(@RequestBody Map<String, Object> payload);
 

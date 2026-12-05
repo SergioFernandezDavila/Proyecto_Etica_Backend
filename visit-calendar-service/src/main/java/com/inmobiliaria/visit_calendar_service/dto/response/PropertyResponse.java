@@ -1,4 +1,3 @@
-// backend/visit-calendar-service/src/main/java/.../dto/response/PropertyResponse.java
 package com.inmobiliaria.visit_calendar_service.dto.response;
 
 import java.time.Instant;
@@ -12,7 +11,7 @@ public record PropertyResponse(
     String zone,
     Double price,
     String type,
-    String operationType, // antes OperationType
+    String operationType,
     Double m2,
     Integer rooms,
     String status,
@@ -20,16 +19,15 @@ public record PropertyResponse(
     String agentName,
     String ownerId,
     List<String> imageUrls,
-    List<AssignmentHistoryRecord> assignmentHistory, // record local
-    List<PriceHistoryRecord> priceHistory, // record local
-    List<StatusHistoryRecord> statusHistory, // record local
+    List<AssignmentHistoryRecord> assignmentHistory,
+    List<PriceHistoryRecord> priceHistory,
+    List<StatusHistoryRecord> statusHistory,
     Set<String> accessPolicy,
     Double latitude,
     Double longitude,
-    String motivoRetiro, // antes RetirementReason
+    String motivoRetiro,
     String detalleRetiro) {}
 
-// Records auxiliares para los históricos (definidos dentro del mismo archivo)
 record AssignmentHistoryRecord(String agentId, Instant assignedAt, String assignedBy) {}
 
 record PriceHistoryRecord(Double oldPrice, Double newPrice, Instant changedAt, String changedBy) {}

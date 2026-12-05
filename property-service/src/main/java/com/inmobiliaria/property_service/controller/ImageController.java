@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 @Slf4j
 @RestController
-@RequestMapping("/properties/{propertyId}/images") // Base path for images sub-resource
+@RequestMapping("/properties/{propertyId}/images")
 @RequiredArgsConstructor
 public class ImageController {
 
@@ -29,7 +29,6 @@ public class ImageController {
   private final PropertyService propertyService;
   private final ResponseFactory responseFactory;
 
-  /** Step 1 (Enhanced): Get Presigned POST Policy for secure uploading */
   @PostMapping("/upload-policy")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<ImageUploadPolicyResponse>> generateUploadPolicy(
@@ -39,7 +38,6 @@ public class ImageController {
     return ResponseEntity.ok(responseFactory.success("Upload policy generated", data));
   }
 
-  /** Step 1 (Legacy): Get Presigned URL for uploading */
   @PostMapping("/upload-url")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<Map<String, String>>> generateUploadUrl(
@@ -49,7 +47,6 @@ public class ImageController {
     return ResponseEntity.ok(responseFactory.success("Upload URL generated", data));
   }
 
-  /** Step 2: Confirm upload and attach metadata to Property */
   @PostMapping("/confirm")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<PropertyResponse>> confirmUpload(
@@ -72,7 +69,6 @@ public class ImageController {
         .body(responseFactory.created("Image attached successfully", data));
   }
 
-  /** List all images for a property */
   @GetMapping
   @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<ImageResponse>>> getImages(
@@ -81,7 +77,6 @@ public class ImageController {
     return ResponseEntity.ok(responseFactory.success("Images retrieved", data));
   }
 
-  /** Set primary image */
   @PutMapping("/{imageId}/primary")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<ImageResponse>> setPrimaryImage(
@@ -90,7 +85,6 @@ public class ImageController {
     return ResponseEntity.ok(responseFactory.success("Primary image set", data));
   }
 
-  /** Reorder images */
   @PostMapping("/reorder")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<List<ImageResponse>>> reorderImages(
@@ -99,7 +93,6 @@ public class ImageController {
     return ResponseEntity.ok(responseFactory.success("Images reordered", data));
   }
 
-  /** Delete image */
   @DeleteMapping("/{imageId}")
   @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<Void>> deleteImage(

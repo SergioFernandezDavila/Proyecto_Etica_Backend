@@ -20,7 +20,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** Servicio que contiene toda la lógica de negocio para la reasignación de citas. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -57,7 +56,6 @@ public class ReassignmentService {
       throw new RuntimeException("No puedes reasignar la cita a ti mismo.");
     }
 
-    // Validar disponibilidad del agente destino (Sprint 5)
     agentAvailabilityService.checkAgentAvailability(
         dto.getDestinationAgentId(), event.getStartTime(), event.getEndTime());
 
@@ -95,7 +93,6 @@ public class ReassignmentService {
     request.setCommentReply(dto.getComment());
 
     if (dto.getDecision() == ReassignmentRequest.RequestStatus.ACCEPTED) {
-      // Validar disponibilidad al aceptar la reasignación (Sprint 5)
       CalendarEvent event =
           calendarEventRepository
               .findById(request.getVisitId())

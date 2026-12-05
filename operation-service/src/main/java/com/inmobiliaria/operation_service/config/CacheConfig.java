@@ -16,9 +16,7 @@ public class CacheConfig {
   public CacheManager cacheManager() {
     CaffeineCacheManager cacheManager = new CaffeineCacheManager("dashboardCache");
     cacheManager.setCaffeine(
-        Caffeine.newBuilder()
-            .expireAfterWrite(2, TimeUnit.MINUTES) // Caché corta exigida en la tarea
-            .maximumSize(100));
+        Caffeine.newBuilder().expireAfterWrite(2, TimeUnit.MINUTES).maximumSize(100));
     return cacheManager;
   }
 }

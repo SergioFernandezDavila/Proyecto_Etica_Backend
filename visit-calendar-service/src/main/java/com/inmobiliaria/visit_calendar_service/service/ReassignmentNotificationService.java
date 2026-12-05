@@ -9,21 +9,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-/**
- * Notification service for appointment reassignment events.
- *
- * <p>Makes real HTTP calls to the team's existing notification-service (port 8083) using OpenFeign.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReassignmentNotificationService {
 
   private final NotificationClient notificationClient;
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // NOTIFY TARGET AGENT — incoming reassignment request
-  // ─────────────────────────────────────────────────────────────────────────
 
   public boolean notifyReassignmentRequest(ReassignmentRequest request, CalendarEvent event) {
     try {
@@ -66,10 +57,6 @@ public class ReassignmentNotificationService {
 
     return false;
   }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // NOTIFY REQUESTING AGENT — accept / reject decision
-  // ─────────────────────────────────────────────────────────────────────────
 
   public boolean notifyReassignmentDecision(ReassignmentRequest request) {
     try {

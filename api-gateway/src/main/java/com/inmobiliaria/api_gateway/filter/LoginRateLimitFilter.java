@@ -21,11 +21,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/**
- * SEGURIDAD (A07 - fuerza bruta): limita la cantidad de solicitudes por IP a los endpoints de
- * autenticación sensibles dentro de una ventana deslizante. Se complementa con el bloqueo de cuenta
- * al tercer intento fallido.
- */
 @Slf4j
 @Component
 public class LoginRateLimitFilter implements GlobalFilter, Ordered {

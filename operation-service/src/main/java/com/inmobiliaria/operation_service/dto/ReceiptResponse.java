@@ -25,6 +25,5 @@ public class ReceiptResponse {
   private String createdBy;
   private LocalDateTime createdAt;
 
-  /** Pre-signed MinIO URL — frontend uses this to download or preview the file. */
   private String downloadUrl;
 }

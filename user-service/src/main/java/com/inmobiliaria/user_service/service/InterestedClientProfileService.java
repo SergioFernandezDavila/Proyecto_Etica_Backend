@@ -22,20 +22,19 @@ public class InterestedClientProfileService {
             request.phone(),
             request.email(),
             PersonType.INTERESTED_CLIENT,
-            null, // roleIds
-            null, // department
-            null, // position
-            null, // hireDate
-            null, // taxId
-            null, // address
-            null, // propertyIds
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             request.preferredContactMethod(),
             request.budget(),
-            null, // assignedAgentId
-            null, // preferredZone
-            null, // preferredPropertyType
-            null // preferredRoomss
-            );
+            null,
+            null,
+            null,
+            null);
     return personService.create(genericRequest);
   }
 }

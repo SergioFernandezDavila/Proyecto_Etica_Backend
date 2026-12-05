@@ -12,10 +12,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * Controller for handling identity documents of persons. (Future Swagger Documentation will be
- * added here)
- */
 @RestController
 @RequestMapping("/persons/{id}/documents")
 @RequiredArgsConstructor
@@ -24,7 +20,6 @@ public class IdentityDocumentController {
   private final IdentityDocumentService service;
   private final ResponseFactory responseFactory;
 
-  /** Uploads an identity document for a person. Allowed types: PDF, JPG, PNG. Max size: 10MB. */
   @PostMapping
   @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<IdentityDocument>> uploadDocument(
@@ -37,7 +32,6 @@ public class IdentityDocumentController {
         .body(responseFactory.created("Document uploaded successfully", document));
   }
 
-  /** Retrieves all identity documents for a person with temporary access URLs. */
   @GetMapping
   @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<List<IdentityDocument>>> getDocuments(
@@ -47,7 +41,6 @@ public class IdentityDocumentController {
         responseFactory.success("Documents retrieved successfully", documents));
   }
 
-  /** Deletes an identity document. */
   @DeleteMapping("/{documentId}")
   @PreAuthorize("hasAnyRole('ADMIN', 'OSI') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<Void>> deleteDocument(

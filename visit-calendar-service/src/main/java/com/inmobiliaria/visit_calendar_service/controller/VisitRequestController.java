@@ -13,15 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * Controlador REST para solicitudes de visita de clientes buscadores.
- *
- * <p>HU3: POST /visit-requests → Cliente solicita cita (PA1 + PA2) GET
- * /visit-requests/agent/{agentId} → Agente ve sus solicitudes pendientes GET
- * /visit-requests/client/{clientId} → Cliente ve sus propias solicitudes PATCH
- * /visit-requests/{id}/accept → Agente acepta → crea evento en calendario PATCH
- * /visit-requests/{id}/reject → Agente rechaza la solicitud
- */
 @Slf4j
 @RestController
 @RequiredArgsConstructor
@@ -31,15 +22,6 @@ public class VisitRequestController {
   private final VisitRequestService visitRequestService;
   private final ResponseFactory responseFactory;
 
-  /**
-   * POST /visit-requests
-   *
-   * <p>El cliente buscador solicita una cita para visitar un inmueble. PA1: El inmueble debe estar
-   * "Disponible" (validado en property-service). PA2: Se genera notificación al agente responsable
-   * del inmueble.
-   *
-   * <p>Body: ClientVisitRequestDTO Response 201: VisitRequestResponse
-   */
   @PostMapping
   public ResponseEntity<ApiResponse<VisitRequestResponse>> createVisitRequest(
       @Valid @RequestBody ClientVisitRequestDTO dto) {
@@ -57,12 +39,6 @@ public class VisitRequestController {
                 response));
   }
 
-  /**
-   * GET /visit-requests/agent/{agentId}
-   *
-   * <p>El agente consulta sus solicitudes pendientes. Útil para el panel del agente donde ve las
-   * solicitudes entrantes.
-   */
   @GetMapping("/agent/{agentId}")
   public ResponseEntity<ApiResponse<List<VisitRequestResponse>>> getPendingForAgent(
       @PathVariable String agentId) {
@@ -72,11 +48,6 @@ public class VisitRequestController {
     return ResponseEntity.ok(responseFactory.success("Solicitudes pendientes obtenidas", pending));
   }
 
-  /**
-   * GET /visit-requests/client/{clientId}
-   *
-   * <p>El cliente consulta el estado de sus solicitudes enviadas.
-   */
   @GetMapping("/client/{clientId}")
   public ResponseEntity<ApiResponse<List<VisitRequestResponse>>> getClientRequests(
       @PathVariable String clientId) {
@@ -91,18 +62,10 @@ public class VisitRequestController {
   public ResponseEntity<ApiResponse<Integer>> getVisitCountForProperty(
       @PathVariable String propertyId) {
 
-    // Security: Verify the authenticated user owns this property
-    // We'll need to call property-service to check ownership
-
     int count = visitRequestService.getVisitCountForProperty(propertyId);
     return ResponseEntity.ok(responseFactory.success("Visit count retrieved", count));
   }
 
-  /**
-   * PATCH /visit-requests/{id}/accept
-   *
-   * <p>El agente acepta la solicitud. Crea automáticamente el evento en el calendario compartido.
-   */
   @PatchMapping("/{id}/accept")
   public ResponseEntity<ApiResponse<VisitRequestResponse>> acceptRequest(
       @PathVariable String id,
@@ -118,11 +81,6 @@ public class VisitRequestController {
             "Solicitud aceptada. La visita fue añadida al calendario.", response));
   }
 
-  /**
-   * PATCH /visit-requests/{id}/reject
-   *
-   * <p>El agente rechaza la solicitud.
-   */
   @PatchMapping("/{id}/reject")
   public ResponseEntity<ApiResponse<VisitRequestResponse>> rejectRequest(
       @PathVariable String id, @RequestHeader("X-Auth-User-Id") String agentId) {

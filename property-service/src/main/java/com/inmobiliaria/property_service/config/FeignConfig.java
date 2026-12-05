@@ -26,7 +26,6 @@ public class FeignConfig {
 
         template.header("X-Auth-User-Id", request.getHeader("X-Auth-User-Id"));
 
-        // Propagate roles but strip ROLE_ prefix to maintain a single contract
         String rolesHeader = request.getHeader("X-Auth-Roles");
         if (rolesHeader != null) {
           String cleanRoles = rolesHeader.replace("ROLE_", "");

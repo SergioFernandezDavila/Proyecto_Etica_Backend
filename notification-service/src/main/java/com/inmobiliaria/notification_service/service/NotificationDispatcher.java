@@ -30,12 +30,11 @@ public class NotificationDispatcher {
     notificationRepo.save(notif);
     try {
       if ("IN_APP".equalsIgnoreCase(notif.getChannel())) {
-        // No necesita envío externo, solo marcar como entregado
         notif.setStatus(NotificationStatus.SENT);
         notif.setDeliveredAt(Instant.now());
         notif.setSentAt(Instant.now());
       } else if ("EMAIL".equalsIgnoreCase(notif.getChannel())) {
-        sendByChannel(notif); // envía email
+        sendByChannel(notif);
         notif.setStatus(NotificationStatus.SENT);
         notif.setSentAt(Instant.now());
       } else {
@@ -66,7 +65,7 @@ public class NotificationDispatcher {
     if ("EMAIL".equalsIgnoreCase(notif.getChannel())) {
       SimpleMailMessage msg = new SimpleMailMessage();
       msg.setFrom(mailProps.getFrom());
-      msg.setTo(notif.getRecipientId()); // asumiendo que recipientId es email
+      msg.setTo(notif.getRecipientId());
       msg.setSubject(notif.getSubject());
       msg.setText(notif.getContent());
       mailSender.send(msg);

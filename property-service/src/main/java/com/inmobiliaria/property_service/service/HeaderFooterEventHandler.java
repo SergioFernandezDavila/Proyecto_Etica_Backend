@@ -51,7 +51,6 @@ public class HeaderFooterEventHandler implements IEventHandler {
     PdfFont font = PdfFontFactory.createFont();
     canvas.setFont(font);
 
-    // Title
     Paragraph titlePara =
         new Paragraph()
             .add(new Text("DROCA ").setBold().setFontColor(ColorConstants.WHITE))
@@ -60,7 +59,6 @@ public class HeaderFooterEventHandler implements IEventHandler {
 
     canvas.showTextAligned(titlePara, 36, page.getTop() - 38, TextAlignment.LEFT);
 
-    // Subtitle
     canvas.showTextAligned(
         new Paragraph("SERVICIOS INMOBILIARIOS")
             .setFontSize(7)
@@ -69,7 +67,6 @@ public class HeaderFooterEventHandler implements IEventHandler {
         page.getTop() - 51,
         TextAlignment.LEFT);
 
-    // Right side badge box
     pdfCanvas.saveState();
     pdfCanvas
         .setStrokeColor(GOLD)
@@ -77,7 +74,6 @@ public class HeaderFooterEventHandler implements IEventHandler {
         .stroke();
     pdfCanvas.restoreState();
 
-    // Right side badge text
     canvas.showTextAligned(
         new Paragraph("FICHA DE PROPIEDAD").setFontSize(8).setFontColor(GOLD).setBold(),
         page.getWidth() - 91,
@@ -91,7 +87,7 @@ public class HeaderFooterEventHandler implements IEventHandler {
     float footerY = 25;
 
     pdfCanvas.saveState();
-    pdfCanvas.setStrokeColor(new DeviceRgb(226, 232, 240)); // Slate 200
+    pdfCanvas.setStrokeColor(new DeviceRgb(226, 232, 240));
     pdfCanvas.setLineWidth(1f);
     pdfCanvas.moveTo(36, footerY + 18);
     pdfCanvas.lineTo(page.getWidth() - 36, footerY + 18);
@@ -102,7 +98,7 @@ public class HeaderFooterEventHandler implements IEventHandler {
     canvas.showTextAligned(
         new Paragraph("© 2026 DROCA INMOBILIARIA  ·  Información sujeta a verificación")
             .setFontSize(8)
-            .setFontColor(new DeviceRgb(148, 163, 184)), // Slate 400
+            .setFontColor(new DeviceRgb(148, 163, 184)),
         page.getWidth() / 2,
         footerY,
         TextAlignment.CENTER);

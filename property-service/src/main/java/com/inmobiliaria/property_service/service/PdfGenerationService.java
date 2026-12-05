@@ -44,24 +44,18 @@ public class PdfGenerationService {
 
     try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
 
-      // 1. Crear PdfWriter y PdfDocument con tamaño LETTER explícito
       PdfWriter writer = new PdfWriter(outputStream);
       PdfDocument pdfDoc = new PdfDocument(writer);
 
-      // Registrar el manejador de eventos para encabezado y pie de página
       pdfDoc.addEventHandler(PdfDocumentEvent.END_PAGE, new HeaderFooterEventHandler());
 
-      // FORZAR tamaño de página Letter (612 x 792 puntos)
       pdfDoc.setDefaultPageSize(PageSize.LETTER);
 
-      // 2. Configurar propiedades del conversor
       ConverterProperties properties = new ConverterProperties();
 
-      // 3. Configurar fuentes para evitar problemas de renderizado
       FontProvider fontProvider = new DefaultFontProvider();
       properties.setFontProvider(fontProvider);
 
-      // 4. Convertir HTML a PDF usando el PdfDocument ya configurado
       HtmlConverter.convertToPdf(htmlContent, pdfDoc, properties);
 
       pdfDoc.close();

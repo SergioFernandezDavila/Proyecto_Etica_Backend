@@ -8,14 +8,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
-/**
- * Operation Service — Inmobiliaria
- *
- * <p>Manages real-estate operations and their associated payment receipts. Receipts (PDF / images)
- * are stored in MinIO object storage.
- *
- * <p>Port : 8087 Eureka: registered as "operation-service"
- */
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients

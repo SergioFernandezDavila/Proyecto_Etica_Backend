@@ -22,14 +22,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Controlador REST para la gestión de reasignaciones de citas.
- *
- * <p>Endpoints implementados: POST /reassignments/visits/{id}/reassignment → Solicitar reasignación
- * PUT /reassignments/{id}/reply → Aceptar / Rechazar solicitud GET /reassignments/received →
- * Solicitudes pendientes del agente GET /reassignments/pending/count → Cantidad (para badge de
- * menú)
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/reassignments")
@@ -38,18 +30,6 @@ public class ReassignmentController {
   private final ReassignmentService reassignmentService;
   private final ResponseFactory responseFactory;
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // POST /reassignments/visits/{id}/reassignment
-  // Solicitar reasignación de una cita propia
-  // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Crea una solicitud de reasignación para la cita indicada.
-   *
-   * @param visitId ID de la cita (path variable)
-   * @param requestingAgentId ID del agente autenticado (inyectado por gateway)
-   * @param dto destinationAgentId + motivo
-   */
   @PostMapping("/visits/{id}/reassignment")
   public ResponseEntity<ApiResponse<ReassignmentRequestResponseDTO>> requestReassignment(
       @PathVariable("id") String visitId,
@@ -65,18 +45,6 @@ public class ReassignmentController {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // PUT /reassignments/{id}/reply
-  // Aceptar o rechazar una solicitud de reasignación recibida
-  // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * El agente destino acepta o rechaza una solicitud de reasignación.
-   *
-   * @param requestId ID de la solicitud (path variable)
-   * @param destinationAgentId ID del agente autenticado (inyectado por gateway)
-   * @param dto decision (ACEPTADA|RECHAZADA) + comentario opcional
-   */
   @PutMapping("/{id}/reply")
   public ResponseEntity<ApiResponse<ReassignmentRequestResponseDTO>> replyRequest(
       @PathVariable("id") String requestId,
@@ -91,16 +59,6 @@ public class ReassignmentController {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // GET /reassignments/received
-  // Bandeja de solicitudes pendientes del agente autenticado
-  // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Retorna todas las solicitudes de reasignación PENDIENTES dirigidas al agente autenticado.
-   *
-   * @param destinationAgentId ID del agente autenticado (inyectado por gateway)
-   */
   @GetMapping("/received")
   public ResponseEntity<ApiResponse<List<ReassignmentRequestResponseDTO>>> getReceivedRequests(
       @RequestHeader("X-Auth-User-Id") String destinationAgentId) {
@@ -109,17 +67,6 @@ public class ReassignmentController {
     return ResponseEntity.ok(responseFactory.success("Solicitudes recibidas obtenidas", requests));
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // GET /reassignments/pending/count
-  // Contador para badge de menú
-  // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Retorna el número de solicitudes pendientes para mostrar en el badge de notificación del menú
-   * lateral.
-   *
-   * @param destinationAgentId ID del agente autenticado
-   */
   @GetMapping("/pending/count")
   public ResponseEntity<ApiResponse<Map<String, Long>>> countPendingRequests(
       @RequestHeader("X-Auth-User-Id") String destinationAgentId) {
@@ -127,7 +74,6 @@ public class ReassignmentController {
     return ResponseEntity.ok(responseFactory.success("Conteo obtenido", Map.of("pending", count)));
   }
 
-  // GET /reassignments/sent → Solicitudes enviadas por el agente autenticado
   @GetMapping("/sent")
   public ResponseEntity<ApiResponse<List<ReassignmentRequestResponseDTO>>> getSentRequests(
       @RequestHeader("X-Auth-User-Id") String requestingAgentId) {
@@ -136,7 +82,6 @@ public class ReassignmentController {
     return ResponseEntity.ok(responseFactory.success("Solicitudes enviadas obtenidas", requests));
   }
 
-  // DELETE /reassignments/{id} → Cancelar solicitud pendiente
   @DeleteMapping("/{id}")
   public ResponseEntity<ApiResponse<Void>> cancelRequest(
       @PathVariable("id") String requestId,

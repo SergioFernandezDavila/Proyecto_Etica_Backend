@@ -8,7 +8,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** Standardized API response wrapper following the contract defined in EndpointImprovement.md. */
 @Data
 @Builder
 @NoArgsConstructor
@@ -49,8 +48,6 @@ public class ApiResponse<T> {
     private String requestId;
   }
 
-  // ─── Success factory methods ───
-
   public static <T> ApiResponse<T> success(String message, T data) {
     return ApiResponse.<T>builder()
         .success(true)
@@ -70,8 +67,6 @@ public class ApiResponse<T> {
     response.setMeta(meta);
     return response;
   }
-
-  // ─── Error factory methods ───
 
   public static <T> ApiResponse<T> error(String message, List<ApiError> errors) {
     return ApiResponse.<T>builder()

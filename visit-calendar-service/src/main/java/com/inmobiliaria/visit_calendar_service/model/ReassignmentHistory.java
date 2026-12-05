@@ -2,28 +2,17 @@ package com.inmobiliaria.visit_calendar_service.model;
 
 import java.time.LocalDateTime;
 
-/**
- * Registro histórico de una reasignación aplicada a una Cita/Visita. Se almacena embebido dentro
- * del documento de la Visita para mantener el historial completo de reasignaciones.
- */
 public class ReassignmentHistory {
 
-  /** ID de la solicitud de reasignación que originó este cambio */
   private String requestId;
 
-  /** ID del agente que tenía asignada la cita antes del cambio */
   private String previousAgentId;
 
-  /** ID del agente que recibió la cita tras la reasignación */
   private String newAgentId;
 
-  /** Motivo indicado al solicitar la reasignación */
   private String reason;
 
-  /** Fecha en que se aplicó la reasignación */
   private LocalDateTime reassignedAt;
-
-  // ── Constructors ──────────────────────────────────────────────────────────
 
   public ReassignmentHistory() {}
 
@@ -35,8 +24,6 @@ public class ReassignmentHistory {
     this.reason = reason;
     this.reassignedAt = LocalDateTime.now();
   }
-
-  // ── Getters & Setters ─────────────────────────────────────────────────────
 
   public String getRequestId() {
     return requestId;

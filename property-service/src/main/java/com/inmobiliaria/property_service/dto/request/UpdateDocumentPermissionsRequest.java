@@ -12,5 +12,5 @@ public class UpdateDocumentPermissionsRequest {
   private String documentId;
 
   @NotNull(message = "Access policy is required")
-  private Set<String> accessPolicy; // Roles (ROLE_ADMIN, ROLE_AGENT) or user IDs
+  private Set<String> accessPolicy;
 }

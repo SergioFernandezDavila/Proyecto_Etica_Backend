@@ -61,14 +61,12 @@ public class VisitRequestServiceTest {
   void acceptVisitRequest_usesPreferredTime_whenNoConflicts() {
     when(visitRequestRepository.findById("req_123")).thenReturn(Optional.of(sampleRequest));
 
-    // No availability conflicts, no busy events, no property conflicts
     doNothing().when(agentAvailabilityService).checkAgentAvailability(any(), any(), any());
     when(calendarEventRepository.findConflictingEventsForAgent(any(), any(), any()))
         .thenReturn(new ArrayList<>());
     when(calendarEventRepository.findConflictingEventsForNew(any(), any(), any()))
         .thenReturn(new ArrayList<>());
 
-    // Mock save
     when(calendarEventRepository.save(any(CalendarEvent.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(visitRequestRepository.save(any(VisitRequest.class)))
@@ -87,12 +85,10 @@ public class VisitRequestServiceTest {
   void acceptVisitRequest_usesAlternativeTime_whenPreferredHasConflict() {
     when(visitRequestRepository.findById("req_123")).thenReturn(Optional.of(sampleRequest));
 
-    // Preferred has conflict
     doThrow(new ScheduleConflictException("Outside working hours"))
         .when(agentAvailabilityService)
         .checkAgentAvailability(eq("agent_789"), eq(preferredTime), any());
 
-    // Alternative has no conflicts
     doNothing()
         .when(agentAvailabilityService)
         .checkAgentAvailability(eq("agent_789"), eq(alternativeTime), any());
@@ -103,7 +99,6 @@ public class VisitRequestServiceTest {
             eq("prop_456"), eq(alternativeTime), any()))
         .thenReturn(new ArrayList<>());
 
-    // Mock save
     when(calendarEventRepository.save(any(CalendarEvent.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(visitRequestRepository.save(any(VisitRequest.class)))
@@ -122,7 +117,6 @@ public class VisitRequestServiceTest {
   void acceptVisitRequest_throwsScheduleConflict_whenBothHaveConflicts() {
     when(visitRequestRepository.findById("req_123")).thenReturn(Optional.of(sampleRequest));
 
-    // Both have conflicts
     doThrow(new ScheduleConflictException("Outside working hours"))
         .when(agentAvailabilityService)
         .checkAgentAvailability(any(), any(), any());
@@ -145,14 +139,12 @@ public class VisitRequestServiceTest {
             .vehicleId("veh_111")
             .build();
 
-    // No availability conflicts, no busy events, no property conflicts
     doNothing().when(agentAvailabilityService).checkAgentAvailability(any(), any(), any());
     when(calendarEventRepository.findConflictingEventsForAgent(any(), any(), any()))
         .thenReturn(new ArrayList<>());
     when(calendarEventRepository.findConflictingEventsForNew(any(), any(), any()))
         .thenReturn(new ArrayList<>());
 
-    // Mock save
     when(calendarEventRepository.save(any(CalendarEvent.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(visitRequestRepository.save(any(VisitRequest.class)))

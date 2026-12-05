@@ -23,7 +23,6 @@ public class ReportService {
     List<OperationDocument> closedOps =
         operationRepository.findByStatusAndClosureDateBetween("CLOSED", start, end);
 
-    // Filter by department if provided
     if (department != null && !department.isEmpty()) {
       closedOps =
           closedOps.stream()
@@ -31,7 +30,6 @@ public class ReportService {
               .collect(Collectors.toList());
     }
 
-    // Aggregate by agent
     Map<String, List<OperationDocument>> opsByAgent =
         closedOps.stream().collect(Collectors.groupingBy(OperationDocument::getAgentId));
 

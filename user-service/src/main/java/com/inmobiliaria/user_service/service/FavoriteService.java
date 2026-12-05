@@ -30,7 +30,6 @@ public class FavoriteService {
 
   public void addFavorite(String authUserId, String propertyId) {
     personService.validarClienteActivo(authUserId);
-    // personService.updateLastActivityDate(authUserId);
 
     if (propertyId == null || propertyId.isBlank()) {
       throw new IllegalArgumentException("propertyId is required");
@@ -75,7 +74,6 @@ public class FavoriteService {
 
   public void removeFavorite(String authUserId, String propertyId) {
     personService.validarClienteActivo(authUserId);
-    // personService.updateLastActivityDate(authUserId);
 
     FavoriteDocument fav =
         favoriteRepository.findByAuthUserIdAndPropertyId(authUserId, propertyId).orElse(null);
@@ -137,14 +135,12 @@ public class FavoriteService {
   @Async
   protected void sendFavoriteNotification(String authUserId, String propertyId, boolean added) {
     try {
-      // Obtener datos de la propiedad
       PropertyClient.PropertyResponse property = propertyClient.getProperty(propertyId);
       if (property.ownerId() == null || property.ownerId().isBlank()) {
         log.warn("Property {} has no owner, notification skipped", propertyId);
         return;
       }
 
-      // Obtener datos del cliente
       PersonResponse client = personService.findByAuthUserId(authUserId);
       String clientName = client.fullName() != null ? client.fullName() : authUserId;
 

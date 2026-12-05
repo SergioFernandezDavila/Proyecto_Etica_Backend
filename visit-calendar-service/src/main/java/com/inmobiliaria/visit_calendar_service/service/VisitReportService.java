@@ -16,17 +16,6 @@ import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
 
-/**
- * Service responsible for generating monthly visit ranking reports.
- *
- * <p>Aggregates visits from the {@code calendar_events} collection grouped by property, sorted by
- * visit count descending (AC8). Returns an empty list with a descriptive message when no visits
- * exist for the period (AC6).
- *
- * <p>This service is intentionally decoupled from {@link CalendarService} to respect the Single
- * Responsibility Principle. CalendarService handles calendar operations; this class handles
- * reporting.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -34,21 +23,6 @@ public class VisitReportService {
 
   private final MongoTemplate mongoTemplate;
 
-  /**
-   * Generates the monthly visit ranking report for all properties.
-   *
-   * <p>Uses MongoDB aggregation to:
-   *
-   * <ol>
-   *   <li>Filter events within the month/year range and with non-cancelled status
-   *   <li>Group by propertyId, counting visits and preserving property/agent metadata
-   *   <li>Sort by visit count descending
-   * </ol>
-   *
-   * @param month Month number (1–12), already validated by the controller
-   * @param year Four-digit year, already validated by the controller
-   * @return A fully populated {@link VisitReportResponse}
-   */
   public VisitReportResponse generateMonthlyReport(int month, int year) {
     YearMonth yearMonth = YearMonth.of(year, month);
     Instant startOfMonth = yearMonth.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
@@ -62,7 +36,6 @@ public class VisitReportService {
         startOfMonth,
         startOfNextMonth);
 
-    // MongoDB aggregation pipeline: match → group → sort
     Aggregation aggregation =
         Aggregation.newAggregation(
             Aggregation.match(
@@ -92,7 +65,6 @@ public class VisitReportService {
 
     List<PropertyVisitAggregationResult> rawResults = results.getMappedResults();
 
-    // Map aggregation results to DTOs with rank
     AtomicInteger rankCounter = new AtomicInteger(1);
     List<PropertyVisitReportDTO> rankings =
         rawResults.stream()
@@ -123,10 +95,6 @@ public class VisitReportService {
         .build();
   }
 
-  /**
-   * Internal POJO to capture the MongoDB aggregation result. The {@code _id} field maps to
-   * propertyId in the $group stage.
-   */
   @lombok.Data
   @lombok.NoArgsConstructor
   @lombok.AllArgsConstructor

@@ -30,9 +30,9 @@ public class UpcomingVisitsNotifier {
   private final VisitRepository visitRepository;
   private final AlertConfigService alertConfigService;
   private final NotificationClient notificationClient;
-  private final UserAdminClient userAdminClient; // Inyectar el cliente Feign
+  private final UserAdminClient userAdminClient;
 
-  @Scheduled(fixedDelay = 30 * 1000) // cada 30 segundos
+  @Scheduled(fixedDelay = 30 * 1000)
   @Transactional
   public void processUpcomingVisits() {
     AlertConfig config = alertConfigService.getConfig();
@@ -51,14 +51,12 @@ public class UpcomingVisitsNotifier {
       return;
     }
 
-    // Obtener lista de administradores
     List<String> adminIds = fetchAdminUserIds();
     if (adminIds.isEmpty()) {
       log.warn("No se encontraron administradores para enviar recordatorios de visitas próximas.");
       return;
     }
 
-    // Para cada visita próxima, notificar a todos los administradores
     for (Visit visit : upcomingVisits) {
       if (visit.isUpcomingNotificationSent()) continue;
 
@@ -84,7 +82,6 @@ public class UpcomingVisitsNotifier {
               "La visita programada para la propiedad '%s' con el agente '%s' está próxima a comenzar a las %s.",
               visit.getPropertyName(), visit.getAgentName(), formattedStart);
 
-      // Construir lista de involucrados sin elementos nulos
       List<String> involvedUserIds = new ArrayList<>();
       if (visit.getAgentId() != null) involvedUserIds.add(visit.getAgentId());
       if (visit.getClientId() != null) involvedUserIds.add(visit.getClientId());
@@ -116,7 +113,7 @@ public class UpcomingVisitsNotifier {
 
   private List<String> fetchAdminUserIds() {
     try {
-      var response = userAdminClient.getAdmins(); // Usar el nuevo endpoint
+      var response = userAdminClient.getAdmins();
       var data = (List<Map<String, Object>>) response.get("data");
       if (data == null) return List.of();
       return data.stream().map(user -> (String) user.get("id")).filter(Objects::nonNull).toList();

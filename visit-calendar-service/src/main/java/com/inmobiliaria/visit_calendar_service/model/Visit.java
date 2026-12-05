@@ -6,97 +6,65 @@ import java.util.List;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-/** Entidad principal que representa una Visita/Cita inmobiliaria. */
 @Document(collection = "visits")
 public class Visit {
 
   @Id private String id;
 
-  /** ID del inmueble al que corresponde la visita */
   private String propertyId;
 
-  /** Nombre descriptivo del inmueble */
   private String propertyName;
 
-  /** Dirección del inmueble */
   private String propertyAddress;
 
-  /** ID del cliente que solicitó la visita */
   private String clientId;
 
-  /** Nombre del cliente que solicitó la visita */
   private String clientName;
 
-  /**
-   * ID del agente actualmente asignado a la visita. Este campo se actualiza cuando se acepta una
-   * reasignación.
-   */
   private String agentId;
 
-  /** Nombre completo del agente */
   private String agentName;
 
-  /** ID del vehículo asignado a la visita */
   private String vehicleId;
 
-  /** Fecha y hora de inicio programada para la visita */
   private Instant startTime;
 
-  /** Fecha y hora de fin programada para la visita */
   private Instant endTime;
 
-  /** Tiempo de desplazamiento de ida (en minutos) */
   private Integer travelTimeGo;
 
-  /** Tiempo de desplazamiento de vuelta (en minutos) */
   private Integer travelTimeBack;
 
-  /** Tipo de evento: VISIT (visita de agente), CLIENT_REQUEST (solicitud de cliente) */
   private EventType type;
 
-  /** Estado de la visita: SCHEDULED, CONFIRMED, CANCELLED, COMPLETED */
   private EventStatus status;
 
-  /** Notas adicionales sobre la visita */
   private String notes;
 
-  /** Indica si esta visita es propiedad del agente autenticado (para UI) */
   private Boolean ownEvent;
 
-  /** Fecha en que se creó la solicitud de visita */
   private Instant createdAt;
 
-  /** Historial de todas las reasignaciones */
   private List<ReassignmentHistory> reassignmentHistory;
 
-  /** ID de la visita original si fue reprogramada */
   private String originVisitId;
 
-  /** Historial de reprogramaciones */
   private List<ReschedulingHistory> reschedulingHistory;
 
-  /** Indica si se ha enviado una notificación sobre la visita próxima */
   private Boolean upcomingNotificationSent = false;
 
-  /**
-   * Tipo de evento. Valores posibles: VISIT (visita de agente), CLIENT_REQUEST (solicitud de
-   * cliente)
-   */
   public enum EventType {
-    VISIT, // Visita programada por un agente
-    CLIENT_REQUEST // Solicitud de visita iniciada por un cliente
+    VISIT,
+    CLIENT_REQUEST
   }
 
-  /** Estado del evento. Valores posibles: SCHEDULED, CONFIRMED, CANCELLED, COMPLETED */
   public enum EventStatus {
-    SCHEDULED, // Programada, pendiente de confirmación
-    CONFIRMED, // Confirmada
-    CANCELLED, // Cancelada
-    COMPLETED, // Completada
-    REALIZADA // Completada (sin resultado registrado)
+    SCHEDULED,
+    CONFIRMED,
+    CANCELLED,
+    COMPLETED,
+    REALIZADA
   }
-
-  // Resultado de la visita. Valores posibles: INTERESADO, NO_INTERESADO, PENDIENTE
 
   public enum ResultadoVisita {
     INTERESADO,
@@ -108,8 +76,6 @@ public class Visit {
   private String observaciones;
   private Instant fechaRegistroResultado;
 
-  // ── Constructors ──────────────────────────────────────────────────────────
-
   public Visit() {
     this.createdAt = Instant.now();
     this.reassignmentHistory = new ArrayList<>();
@@ -119,8 +85,6 @@ public class Visit {
     this.reschedulingHistory = new ArrayList<>();
     this.upcomingNotificationSent = false;
   }
-
-  // ── Getters & Setters ─────────────────────────────────────────────────────
 
   public String getId() {
     return id;
@@ -290,7 +254,6 @@ public class Visit {
     this.reschedulingHistory = reschedulingHistory;
   }
 
-  // Resultado de la visita
   public ResultadoVisita getResultado() {
     return resultado;
   }

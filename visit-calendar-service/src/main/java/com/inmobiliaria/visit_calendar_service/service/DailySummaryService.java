@@ -28,10 +28,6 @@ public class DailySummaryService {
   private final NotificationClient notificationClient;
   private final AlertConfigService alertConfigService;
 
-  /**
-   * Envía el resumen diario a todos los administradores que tengan habilitada la opción. Se ejecuta
-   * mediante scheduler a las 08:00.
-   */
   public void sendDailySummaries() {
     AlertConfig config = alertConfigService.getConfig();
     if (!config.isEnableDailySummary()) {
@@ -39,7 +35,6 @@ public class DailySummaryService {
       return;
     }
 
-    // Evitar duplicados si el scheduler se ejecuta más de una vez el mismo día
     LocalDate today = LocalDate.now();
     if (config.getLastDailyNotificationDate() != null
         && config.getLastDailyNotificationDate().equals(today)) {
@@ -47,25 +42,21 @@ public class DailySummaryService {
       return;
     }
 
-    // Obtener todas las visitas programadas para hoy
     Instant startOfDay = today.atStartOfDay(ZoneId.systemDefault()).toInstant();
     Instant endOfDay = today.atTime(LocalTime.MAX).atZone(ZoneId.systemDefault()).toInstant();
     List<Visit> todayVisits = visitRepository.findByStartTimeBetween(startOfDay, endOfDay);
     int totalVisits = todayVisits.size();
 
-    // Obtener la lista de administradores desde user-service
     List<String> adminUserIds = fetchAdminUserIds();
     if (adminUserIds.isEmpty()) {
       log.warn("No se encontraron administradores para enviar el resumen diario.");
       return;
     }
 
-    // Enviar notificación a cada administrador
     for (String adminId : adminUserIds) {
       sendSummaryToAdmin(adminId, totalVisits);
     }
 
-    // Marcar como enviado hoy
     alertConfigService.markDailyNotificationSent();
     log.info(
         "Resumen diario enviado a {} administradores. Total visitas: {}",
@@ -73,9 +64,6 @@ public class DailySummaryService {
         totalVisits);
   }
 
-  /**
-   * Envía el resumen inmediatamente cuando un administrador activa la opción después de las 08:00.
-   */
   public void sendImmediateSummaryIfNeeded() {
     AlertConfig config = alertConfigService.getConfig();
     if (!config.isEnableDailySummary()) return;
@@ -83,10 +71,9 @@ public class DailySummaryService {
     LocalDate today = LocalDate.now();
     if (config.getLastDailyNotificationDate() != null
         && config.getLastDailyNotificationDate().equals(today)) {
-      return; // Ya se envió hoy
+      return;
     }
 
-    // Verificar si ya pasaron las 08:00 AM
     LocalTime now = LocalTime.now();
     if (now.isAfter(LocalTime.of(8, 0))) {
       log.info("Activación después de las 08:00 – enviando resumen inmediato.");
@@ -94,9 +81,6 @@ public class DailySummaryService {
     }
   }
 
-  /**
-   * Obtiene el listado de visitas del día actual (para el endpoint GET /alertas/visitas-del-dia).
-   */
   public List<Visit> getTodayVisits() {
     LocalDate today = LocalDate.now();
     Instant startOfDay = today.atStartOfDay(ZoneId.systemDefault()).toInstant();

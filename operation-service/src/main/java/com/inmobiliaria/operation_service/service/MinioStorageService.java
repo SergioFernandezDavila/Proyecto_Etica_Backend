@@ -61,7 +61,6 @@ public class MinioStorageService {
   public String generatePresignedUrl(String objectKey) {
     if (objectKey == null || objectKey.isBlank()) return null;
     try {
-      // Signing uses external client (Silent signing)
       return externalMinioClient.getPresignedObjectUrl(
           GetPresignedObjectUrlArgs.builder()
               .method(Method.GET)

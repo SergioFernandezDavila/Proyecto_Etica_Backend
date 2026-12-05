@@ -9,5 +9,5 @@ public class RetirePropertyRequest {
   @NotNull(message = "El motivo de retiro es obligatorio")
   private RetirementReason motivoRetiro;
 
-  private String detalleRetiro; // opcional
+  private String detalleRetiro;
 }

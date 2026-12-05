@@ -31,7 +31,6 @@ public class SecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration config = new CorsConfiguration();
-    // Permissive for local dev but works with credentials
     config.setAllowedOriginPatterns(
         Arrays.asList(
             "http://localhost",

@@ -91,11 +91,8 @@ public class UserService {
 
     if (request.taxId() != null && !request.taxId().isBlank()) {
       try {
-        // Realiza la llamada para verificar si la persona existe por taxId
         Map<String, Object> personData = userServiceClient.getPersonByTaxId(request.taxId());
 
-        // Si no se lanza una excepción, significa que la persona existe.
-        // Ahora, necesitamos verificar el estado del usuario en el identity-service.
         if (personData != null) {
           String authUserId = (String) personData.get("authUserId");
           if (authUserId != null) {
@@ -109,8 +106,6 @@ public class UserService {
               }
             }
           } else {
-            // Si no hay authUserId, podría ser un registro inconsistente, pero aun así,
-            // el taxId está en uso.
             throw new ResourceAlreadyExistsException(
                 "A user with CI/NIT " + request.taxId() + " already exists.");
           }
@@ -119,14 +114,10 @@ public class UserService {
       } catch (ResourceAlreadyExistsException e) {
         throw e;
       } catch (Exception e) {
-        // Si la excepción es porque el recurso no fue encontrado (404),
-        // entonces podemos proceder con la creación.
         String msg = e.getMessage() != null ? e.getMessage() : "";
         if (!(msg.contains("404") || msg.toLowerCase().contains("not found"))) {
-          // Si es cualquier otra excepción, la relanzamos porque es un error inesperado.
           throw new RuntimeException("Error while verifying user by CI/NIT: " + e.getMessage(), e);
         }
-        // Si es "Not Found", el flujo continúa y el usuario se crea.
       }
     }
     roleClientService.validateRoleIdsExist(request.roleIds());
@@ -444,7 +435,6 @@ public class UserService {
 
     String temporaryPassword = passwordPolicyValidator.generateCompliantPassword();
 
-    // Guardar hash anterior en histórico si existía
     List<String> history = user.getPreviousPasswordHashes();
     if (history == null) {
       history = new ArrayList<>();

@@ -22,7 +22,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @RequiredArgsConstructor
 public class PermissionEvaluatorService {
 
-  private static final long CACHE_TTL_MS = 15_000L; // 15 seconds
+  private static final long CACHE_TTL_MS = 15_000L;
 
   private final AccessControlClient accessControlClient;
 
@@ -34,7 +34,6 @@ public class PermissionEvaluatorService {
     }
   }
 
-  /** Verifica si el usuario actual tiene permiso para realizar una acción sobre un recurso. */
   public boolean has(String resource, String action) {
     if (isInternalCall()) {
       return true;
@@ -51,7 +50,6 @@ public class PermissionEvaluatorService {
             p -> resource.equalsIgnoreCase(p.resource()) && action.equalsIgnoreCase(p.action()));
   }
 
-  /** Obtiene el ScopeType más amplio para el recurso y acción dados. */
   public ScopeType getScope(String resource, String action) {
     if (isInternalCall()) {
       return ScopeType.ANY;
@@ -77,7 +75,6 @@ public class PermissionEvaluatorService {
     return maxScope;
   }
 
-  /** Retorna el ID del usuario autenticado en el contexto de seguridad. */
   public String getCurrentUserId() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null
@@ -88,7 +85,6 @@ public class PermissionEvaluatorService {
     return authentication.getPrincipal().toString();
   }
 
-  /** Verifica si la petición actual tiene el header X-Internal-Call con valor "true". */
   public boolean isInternalCall() {
     RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
     if (requestAttributes instanceof ServletRequestAttributes servletRequestAttributes) {
@@ -98,14 +94,12 @@ public class PermissionEvaluatorService {
     return false;
   }
 
-  /** Consulta los permisos efectivos mediante AccessControlClient con caché de 15 segundos. */
   private List<EffectivePermissionDto> getEffectivePermissions(Authentication authentication) {
     String userId = getCurrentUserId();
     if (userId == null || userId.isBlank()) {
       return Collections.emptyList();
     }
 
-    // Extraer roles limpios sin prefijo "ROLE_"
     String rolesKey =
         authentication.getAuthorities().stream()
             .map(

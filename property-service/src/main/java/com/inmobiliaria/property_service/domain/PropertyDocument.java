@@ -48,7 +48,6 @@ public class PropertyDocument extends BaseDocument {
 
   @Builder.Default private List<StatusHistory> statusHistory = new ArrayList<>();
 
-  // Helper methods
   public void addImageUrl(String imageUrl) {
     if (this.imageUrls == null) {
       this.imageUrls = new ArrayList<>();

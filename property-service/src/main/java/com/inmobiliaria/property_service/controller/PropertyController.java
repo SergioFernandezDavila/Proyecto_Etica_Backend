@@ -56,8 +56,6 @@ public class PropertyController {
   private final PropertyMetricsService propertyMetricsService;
   private final ResponseFactory responseFactory;
 
-  // --- READ OPERATIONS ---
-
   @GetMapping("/agent/{agentId}")
   @PreAuthorize(
       "@perm.has('properties', 'read') and (hasRole('ADMIN') or #agentId == authentication.name)")
@@ -124,7 +122,6 @@ public class PropertyController {
             page,
             pageSize);
 
-    // Convert Map result to Page logic manually with safe casting
     Object dataObj = result.get("data");
     List<PropertyResponse> content = new ArrayList<>();
     if (dataObj instanceof List<?>) {
@@ -162,8 +159,6 @@ public class PropertyController {
     PropertyResponse data = propertyService.updateProperty(id, request, adminId);
     return ResponseEntity.ok(responseFactory.success("Property updated successfully", data));
   }
-
-  // --- WRITE OPERATIONS (PROPERTY AGGREGATE) ---
 
   @PostMapping
   @PreAuthorize("@perm.has('properties', 'create')")
@@ -281,7 +276,6 @@ public class PropertyController {
         responseFactory.success("Ubicación geográfica actualizada correctamente", data));
   }
 
-  // REINCORPORATE - Your feature (US-59 relist)
   @PostMapping("/{id}/reincorporate")
   @PreAuthorize("@perm.has('properties', 'create')")
   public ResponseEntity<ApiResponse<PropertyResponse>> reincorporate(
@@ -295,7 +289,6 @@ public class PropertyController {
         responseFactory.success("Inmueble reincorporado exitosamente al inventario", data));
   }
 
-  // RETIRAR - Their feature (track why listing got down) + Your feature integration
   @PostMapping("/{id}/retirar")
   @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<PropertyResponse>> retireProperty(
@@ -304,7 +297,6 @@ public class PropertyController {
       @RequestHeader("X-Auth-User-Id") String userId,
       @RequestHeader("X-Auth-Roles") String rolesHeader) {
 
-    // Convertir el header a lista de roles con prefijo ROLE_
     List<String> roles =
         Arrays.stream(rolesHeader.split(","))
             .map(String::trim)
@@ -345,13 +337,6 @@ public class PropertyController {
         responseFactory.success("Reporte de inventario generado exitosamente", report));
   }
 
-  // --- METRICS ENDPOINTS ---
-
-  /**
-   * Obtiene las métricas de tiempo en inventario sin filtros.
-   *
-   * @return InventoryMetricsResponse con todas las métricas calculadas
-   */
   @GetMapping("/metrics/inventory")
   @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetrics() {
@@ -360,12 +345,6 @@ public class PropertyController {
     return ResponseEntity.ok(responseFactory.success("Inventory metrics calculated", metrics));
   }
 
-  /**
-   * Obtiene las métricas de tiempo en inventario filtradas por tipo de operación.
-   *
-   * @param operationType Tipo de operación: VENTA, ALQUILER, ANTICRETICO
-   * @return InventoryMetricsResponse filtrada por tipo de operación
-   */
   @GetMapping("/metrics/inventory/operation/{operationType}")
   @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByOperationType(
@@ -376,12 +355,6 @@ public class PropertyController {
         responseFactory.success("Inventory metrics by operation type calculated", metrics));
   }
 
-  /**
-   * Obtiene las métricas de tiempo en inventario filtradas por zona geográfica.
-   *
-   * @param zone Zona geográfica
-   * @return InventoryMetricsResponse filtrada por zona
-   */
   @GetMapping("/metrics/inventory/zone/{zone}")
   @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByZone(
@@ -392,12 +365,6 @@ public class PropertyController {
         responseFactory.success("Inventory metrics by zone calculated", metrics));
   }
 
-  /**
-   * Obtiene las métricas de tiempo en inventario filtradas por tipo de inmueble.
-   *
-   * @param propertyType Tipo de inmueble
-   * @return InventoryMetricsResponse filtrada por tipo
-   */
   @GetMapping("/metrics/inventory/type/{propertyType}")
   @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsByPropertyType(
@@ -408,14 +375,6 @@ public class PropertyController {
         responseFactory.success("Inventory metrics by property type calculated", metrics));
   }
 
-  /**
-   * Obtiene las métricas de tiempo en inventario con múltiples filtros.
-   *
-   * @param operationType Tipo de operación (opcional)
-   * @param zone Zona geográfica (opcional)
-   * @param propertyType Tipo de inmueble (opcional)
-   * @return InventoryMetricsResponse con todos los filtros aplicados
-   */
   @GetMapping("/metrics/inventory/filtered")
   @PreAuthorize("@perm.has('reports', 'read')")
   public ResponseEntity<ApiResponse<InventoryMetricsResponse>> getInventoryMetricsFiltered(

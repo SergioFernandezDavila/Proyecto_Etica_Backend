@@ -6,20 +6,9 @@ import com.inmobiliaria.visit_calendar_service.model.Visit.EventType;
 import java.time.Instant;
 import lombok.Data;
 
-/**
- * Response body for POST /visits/{id}/reschedule
- *
- * <p>Returns the newly created visit along with a reference to the original cancelled visit, so the
- * frontend can render a link.
- *
- * <p>PA: The new visit keeps the reference to the client, property, and the original cancelled
- * visit (originVisitId). All fields from the original visit are preserved and included in the
- * response.
- */
 @Data
 public class RescheduleResponse {
 
-  // ── New visit data ────────────────────────────────────────────────────
   private String newVisitId;
   private String propertyId;
   private String propertyName;
@@ -36,14 +25,9 @@ public class RescheduleResponse {
   private Boolean ownEvent;
   private Instant createdAt;
 
-  // ── Link back to the original cancelled visit ─────────────────────────
-  /** ID of the original cancelled visit that was rescheduled */
   private String originVisitId;
 
-  /** Convenience message shown in the UI */
   private String message;
-
-  // ── Factory ───────────────────────────────────────────────────────────
 
   public static RescheduleResponse from(Visit newVisit, String message) {
     RescheduleResponse dto = new RescheduleResponse();

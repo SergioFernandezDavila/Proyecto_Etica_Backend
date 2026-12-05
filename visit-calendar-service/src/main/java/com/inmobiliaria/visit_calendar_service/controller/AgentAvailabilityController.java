@@ -24,7 +24,6 @@ public class AgentAvailabilityController {
   private final AgentAvailabilityService availabilityService;
   private final ResponseFactory responseFactory;
 
-  // 1. Availability slots endpoints
   @GetMapping("/agents/{id}/availability")
   public ResponseEntity<ApiResponse<List<AgentAvailability>>> getAgentAvailability(
       @PathVariable("id") String agentId) {
@@ -79,7 +78,6 @@ public class AgentAvailabilityController {
     }
   }
 
-  // 2. Availability Templates endpoints
   @PostMapping("/availability-templates")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<AvailabilityTemplate>> createTemplate(

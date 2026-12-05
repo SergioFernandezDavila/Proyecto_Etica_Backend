@@ -11,7 +11,6 @@ public interface PropertyClient {
   @GetMapping("/properties/{id}")
   PropertyResponse getPropertyById(@PathVariable("id") String id);
 
-  // Método raw para debugging y solución temporal
   @GetMapping("/properties/{id}")
   String getPropertyRaw(@PathVariable("id") String id);
 }

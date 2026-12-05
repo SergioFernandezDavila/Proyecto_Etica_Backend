@@ -170,7 +170,7 @@ public class PersonService {
                 if (p instanceof InterestedClientDocument client) {
                   return client.isActivo() == activo;
                 }
-                return true; // Solo InterestedClientDocument tiene el campo activo en este modelo
+                return true;
               });
     }
 
@@ -487,7 +487,6 @@ public class PersonService {
   }
 
   public List<PersonResponse> getClientsForAgent(String agentId) {
-    // Check if agent exists
     if (!personRepository.existsByAuthUserId(agentId)) {
       throw new ResourceNotFoundException("Agent not found with id: " + agentId);
     }
@@ -500,7 +499,6 @@ public class PersonService {
   }
 
   public List<PersonResponse> getOwnersForAgent(String agentId) {
-    // Check if agent exists
     if (!personRepository.existsByAuthUserId(agentId)) {
       throw new ResourceNotFoundException("Agent not found with id: " + agentId);
     }
@@ -547,7 +545,6 @@ public class PersonService {
 
   public PersonResponse createClientForAgent(
       String agentId, CreateInterestedClientRequest request) {
-    // Check if agent exists
     if (!personRepository.existsByAuthUserId(agentId)) {
       throw new ResourceNotFoundException("Agent not found with id: " + agentId);
     }
@@ -654,7 +651,6 @@ public class PersonService {
       preferredPropertyType = client.getPreferredPropertyType();
       preferredRooms = client.getPreferredRooms();
 
-      // Si existe el objeto de preferencias estructurado, priorizarlo para la respuesta
       if (client.getPreferences() != null) {
         preferredZones = client.getPreferences().getPreferredZones();
         if (preferredZones != null && !preferredZones.isEmpty()) {

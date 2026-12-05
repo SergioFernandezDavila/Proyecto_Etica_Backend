@@ -12,7 +12,7 @@ public class GenerateUploadUrlRequest {
   private String propertyId;
 
   @NotBlank(message = "Document type is required")
-  private String documentType; // "EXCLUSIVITY_CONTRACT"
+  private String documentType;
 
   @NotBlank(message = "File name is required")
   private String fileName;

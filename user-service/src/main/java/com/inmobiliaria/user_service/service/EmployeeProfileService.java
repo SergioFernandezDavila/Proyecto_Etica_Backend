@@ -22,20 +22,19 @@ public class EmployeeProfileService {
             request.phone(),
             request.email(),
             PersonType.EMPLOYEE,
-            null, // roleIds
+            null,
             request.department(),
             request.position(),
             request.hireDate(),
-            null, // taxId
-            null, // address
-            null, // propertyIds
-            null, // preferredContactMethod
             null,
-            null, // assignedAgentId
-            null, // preferredZone
-            null, // preferredPropertyType
-            null // preferredRooms
-            );
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
     return personService.create(genericRequest);
   }
 }

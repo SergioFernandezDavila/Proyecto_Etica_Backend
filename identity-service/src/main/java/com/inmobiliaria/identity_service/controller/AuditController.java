@@ -81,7 +81,6 @@ public class AuditController {
           "USER_ALL_SESSIONS_REVOKED",
           "USER_DELETE");
 
-  /** Alerta de seguridad derivada de un evento de auditoría de identidad. */
   public record SecurityAlert(
       String id,
       String alertType,
@@ -187,9 +186,6 @@ public class AuditController {
         .body(csv.toString());
   }
 
-  /**
-   * Escapa comillas y neutraliza fórmulas (=, +, -, @) para evitar inyección en hojas de cálculo.
-   */
   private static String csvCell(String value) {
     String v = value == null ? "" : value;
     if (!v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0) {

@@ -436,7 +436,6 @@ public class RoleService {
         }
       }
 
-      // Preserve any permissions outside the modules touched in this update
       if (role.getPermissions() != null) {
         for (PermissionEntry existingEntry : role.getPermissions()) {
           if (!handledModules.containsKey(existingEntry.getResource())) {
@@ -463,7 +462,6 @@ public class RoleService {
       return;
     }
 
-    // Regla 3: El rol ADMIN no puede ser degradado ni despojado de los permisos centrales
     if (targetRole != null && "ADMIN".equalsIgnoreCase(targetRole.getCode())) {
       boolean hasUsersAccess =
           newPermissions.stream()
@@ -484,7 +482,6 @@ public class RoleService {
       }
     }
 
-    // Regla 3b: El rol OSI no puede ser degradado ni despojado de users, roles o audit
     if (targetRole != null && "OSI".equalsIgnoreCase(targetRole.getCode())) {
       boolean hasUsersAccess =
           newPermissions.stream()
@@ -517,7 +514,6 @@ public class RoleService {
       }
     }
 
-    // Regla 2: Un administrador solo puede asignar o modificar permisos que él mismo posea
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null && auth.getAuthorities() != null && !auth.getAuthorities().isEmpty()) {
       boolean isSuperAdmin =
@@ -615,7 +611,6 @@ public class RoleService {
       boolean dbEmpty = roleRepository.count() == 0;
       List<String> crudActions = List.of("create", "read", "update", "delete");
 
-      // 0. OSI (Oficial de Seguridad de la Información - Segregación de funciones)
       if (roleRepository.findByCode("OSI").isEmpty()) {
         List<PermissionEntry> osiPerms = new ArrayList<>();
         for (String mod : List.of("users", "roles", "audit")) {
@@ -663,7 +658,6 @@ public class RoleService {
                 "reports",
                 "notifications");
 
-        // 1. ADMIN (MAC: Función/Área General)
         List<PermissionEntry> adminPerms = new ArrayList<>();
         for (String mod : allModules) {
           for (String act : crudActions) {
@@ -692,7 +686,6 @@ public class RoleService {
         admin.setCreatedBy("system");
         roleRepository.save(admin);
 
-        // 2. AGENT (RBAC: Segregación/Restricción de funciones y mínimo privilegio)
         List<PermissionEntry> agentPerms = new ArrayList<>();
         for (String mod : List.of("properties", "visits", "operations")) {
           for (String act : List.of("read", "create", "update")) {
@@ -705,7 +698,6 @@ public class RoleService {
                     .build());
           }
         }
-        // El agente solo puede leer y crear clientes, nunca administrar/bloquear usuarios
         for (String act : List.of("read", "create")) {
           agentPerms.add(
               PermissionEntry.builder()
@@ -731,7 +723,6 @@ public class RoleService {
         agent.setCreatedBy("system");
         roleRepository.save(agent);
 
-        // 3. OWNER (RBAC: Propietario de Inmuebles)
         List<PermissionEntry> ownerPerms = new ArrayList<>();
         for (String act : List.of("read", "update")) {
           ownerPerms.add(
@@ -765,7 +756,6 @@ public class RoleService {
         owner.setCreatedBy("system");
         roleRepository.save(owner);
 
-        // 4. CLIENT (RBAC: Cliente Interesado)
         List<PermissionEntry> clientPerms = new ArrayList<>();
         clientPerms.add(
             PermissionEntry.builder()

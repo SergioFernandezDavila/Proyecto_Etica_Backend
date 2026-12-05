@@ -16,7 +16,7 @@ public class AuditLogDocument {
   @Id private String id;
   private Instant timestamp;
   private String changedBy;
-  private String action; // "CREATED" | "UPDATED"
+  private String action;
   private String personId;
   private String personName;
   private String personType;

@@ -8,13 +8,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.Data;
 
-/**
- * Form-data fields sent alongside the file when attaching a receipt.
- *
- * <p>The request must be {@code multipart/form-data}: - {@code file} → the actual PDF / image
- * (MultipartFile) - {@code amount} → payment amount - {@code currency} → ISO 4217 code - {@code
- * paymentDate} → ISO-8601 datetime - {@code concept} → human-readable description
- */
 @Data
 public class ReceiptUploadRequest {
 

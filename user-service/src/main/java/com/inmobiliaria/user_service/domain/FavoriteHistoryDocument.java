@@ -19,7 +19,7 @@ public class FavoriteHistoryDocument {
 
   @Indexed private String propertyId;
 
-  private String action; // "ADDED" or "REMOVED"
+  private String action;
 
   private Instant timestamp;
 }

@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** REST controller for payment receipt management. */
 @Slf4j
 @RestController
 @RequestMapping("/operations/{operationId}/receipts")
@@ -50,7 +49,6 @@ public class ReceiptController {
       request.setAmount(new java.math.BigDecimal(amount));
       request.setCurrency(currency);
 
-      // Handle ISO-8601 strings (like from JS toISOString()) which may have 'Z' or offset
       java.time.LocalDateTime parsedDate;
       if (paymentDate.contains("Z") || paymentDate.contains("+")) {
         parsedDate = java.time.OffsetDateTime.parse(paymentDate).toLocalDateTime();

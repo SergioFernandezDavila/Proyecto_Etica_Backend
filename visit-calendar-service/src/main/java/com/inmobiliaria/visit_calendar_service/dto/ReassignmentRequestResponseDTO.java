@@ -3,7 +3,6 @@ package com.inmobiliaria.visit_calendar_service.dto;
 import com.inmobiliaria.visit_calendar_service.model.ReassignmentRequest;
 import java.time.LocalDateTime;
 
-/** DTO de respuesta con los datos de una SolicitudReasignacion. */
 public class ReassignmentRequestResponseDTO {
 
   private String id;
@@ -15,8 +14,6 @@ public class ReassignmentRequestResponseDTO {
   private LocalDateTime requestedAt;
   private LocalDateTime repliedAt;
   private String commentReply;
-
-  // ── Constructor desde entidad ─────────────────────────────────────────────
 
   public static ReassignmentRequestResponseDTO from(ReassignmentRequest s) {
     ReassignmentRequestResponseDTO dto = new ReassignmentRequestResponseDTO();
@@ -31,8 +28,6 @@ public class ReassignmentRequestResponseDTO {
     dto.commentReply = s.getCommentReply();
     return dto;
   }
-
-  // ── Getters & Setters ─────────────────────────────────────────────────────
 
   public String getId() {
     return id;

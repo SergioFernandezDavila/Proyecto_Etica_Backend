@@ -11,7 +11,7 @@ import lombok.*;
 @Builder
 public class AuditEntry {
   private Instant changedAt;
-  private String changedBy; // authUserId del editor
+  private String changedBy;
   private List<FieldChange> changes;
 
   @Getter

@@ -26,7 +26,6 @@ public class FavoriteDocument {
 
   private Instant createdAt;
 
-  // Track toggle history
   private Instant lastToggledAt;
   private boolean active;
 }

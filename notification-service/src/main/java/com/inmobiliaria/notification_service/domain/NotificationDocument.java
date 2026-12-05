@@ -26,20 +26,20 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @AllArgsConstructor
 public class NotificationDocument {
   @Id private String id;
-  private String recipientId; // ID del propietario/usuario
-  private String type; // ej: "VISIT_SCHEDULED", "CREDENTIALS"
-  private String channel; // "EMAIL", "PUSH" (futuro)
+  private String recipientId;
+  private String type;
+  private String channel;
   private String subject;
   private String content;
-  private NotificationStatus status; // PENDING, SENT, FAILED
+  private NotificationStatus status;
   private String errorMessage;
   private Integer retryCount;
   private LocalDateTime createdAt;
   private Instant sentAt;
   private InteractionType interactionType;
-  private List<String> involvedUserIds; // IDs de usuarios afectados
-  private Instant deliveredAt; // momento en que se entregó al cliente (in-app)
-  private Instant readAt; // cuando el usuario marcó como leído
-  @Builder.Default private boolean readStatus = false; // conveniencia
-  private Map<String, Object> details; // datos extra (ej. resultado visita, precio anterior, etc.)
+  private List<String> involvedUserIds;
+  private Instant deliveredAt;
+  private Instant readAt;
+  @Builder.Default private boolean readStatus = false;
+  private Map<String, Object> details;
 }

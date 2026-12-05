@@ -51,14 +51,13 @@ public class DocumentService {
     this.propertyRepository = propertyRepository;
   }
 
-  // Allowed file types for exclusivity contracts
   private static final Set<String> ALLOWED_MIME_TYPES =
       Set.of(
           "application/pdf",
           "application/msword",
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 
-  private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+  private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
 
   public Map<String, String> generatePresignedUploadUrl(GenerateUploadUrlRequest request) {
     if (!isValidFileType(request.getMimeType(), request.getFileName())) {
@@ -82,7 +81,6 @@ public class DocumentService {
             request.getPropertyId(), request.getDocumentType(), request.getFileName());
 
     try {
-      // Signing uses external client (Silent signing)
       String uploadUrl =
           externalMinioClient.getPresignedObjectUrl(
               GetPresignedObjectUrlArgs.builder()
@@ -126,7 +124,6 @@ public class DocumentService {
     }
 
     try {
-      // Internal operation uses internal client
       var stat =
           minioClient.statObject(
               StatObjectArgs.builder()
@@ -299,7 +296,6 @@ public class DocumentService {
   private String generateTemporaryDownloadUrlForDocument(
       DocumentMetadata document, PropertyDocument property) {
     try {
-      // Signing uses external client
       return externalMinioClient.getPresignedObjectUrl(
           GetPresignedObjectUrlArgs.builder()
               .method(Method.GET)

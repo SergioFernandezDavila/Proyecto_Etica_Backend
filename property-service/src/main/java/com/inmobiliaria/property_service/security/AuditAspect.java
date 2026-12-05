@@ -34,16 +34,13 @@ public class AuditAspect {
 
     PropertyDocument beforeState = null;
 
-    // 1. Capture state BEFORE
     if (!action.equals("PROPERTY_CREATE") && args.length > 0 && args[0] instanceof String) {
       propertyId = (String) args[0];
       beforeState = propertyRepository.findById(propertyId).orElse(null);
     }
 
-    // 2. Execute the actual update
     Object result = joinPoint.proceed();
 
-    // 3. Capture state AFTER and compare
     List<AuditLog.FieldChange> changes = new ArrayList<>();
     String previousSummary = "N/A";
     String newSummary = "N/A";
@@ -61,7 +58,6 @@ public class AuditAspect {
           return result;
         }
 
-        // Summaries for the main table view
         previousSummary = beforeState.getStatus() != null ? beforeState.getStatus().name() : "N/A";
         newSummary = afterState.getStatus() != null ? afterState.getStatus().name() : "N/A";
 
@@ -72,7 +68,6 @@ public class AuditAspect {
       }
     }
 
-    // 4. Save the log with details
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     String userId = (auth != null) ? auth.getName() : "SYSTEM_UNKNOWN";
     AuditLog log =
@@ -83,7 +78,7 @@ public class AuditAspect {
             .propertyId(propertyId)
             .previousValue(previousSummary)
             .newValue(newSummary)
-            .changes(changes) // Detailed list
+            .changes(changes)
             .timestamp(Instant.now())
             .build();
 

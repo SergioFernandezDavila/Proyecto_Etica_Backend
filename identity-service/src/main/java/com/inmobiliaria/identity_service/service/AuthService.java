@@ -73,8 +73,6 @@ public class AuthService {
     }
     log.debug("User found: ID={}, Status={}", user.getId(), user.getStatus());
 
-    // SEGURIDAD (A07): el estado de la cuenta (bloqueada/inactiva) solo se revela si la
-    // contraseña es correcta; de lo contrario respuesta genérica (evita enumeración de usuarios).
     if (user.getStatus() != UserStatus.ACTIVE) {
       boolean passwordOk = passwordEncoder.matches(request.password(), user.getPasswordHash());
       auditService.record(
@@ -128,29 +126,24 @@ public class AuthService {
       throw new UnauthorizedException("Invalid credentials");
     }
 
-    // Verificar expiración de contraseña temporal
     if (Boolean.TRUE.equals(user.getTemporaryPassword())
         && user.getTemporaryPasswordExpiresAt() != null
         && Instant.now().isAfter(user.getTemporaryPasswordExpiresAt())) {
       throw new TemporaryPasswordExpiredException("Temporary password has expired");
     }
 
-    // Verificar tiempo de vida útil de la contraseña (90 días)
     if (user.getPasswordExpiresAt() != null && Instant.now().isAfter(user.getPasswordExpiresAt())) {
       user.setMustChangePassword(true);
     }
 
-    // Restablecer intentos fallidos en login exitoso
     user.setFailedLoginAttempts(0);
     user.setLockedUntil(null);
     userService.save(user);
 
-    // SEGURIDAD: Si debe cambiar contraseña (temporal o expirada), NO emitir JWT de acceso
     if (Boolean.TRUE.equals(user.getMustChangePassword())) {
       return AuthResponse.requiresPasswordChange(user.getId());
     }
 
-    // If 2FA is enabled, return a pre-auth token requiring second factor
     if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
       log.info("2FA required for user: {}", user.getId());
       String preAuthToken = jwtService.generatePreAuthToken(user.getId());
@@ -457,10 +450,8 @@ public class AuthService {
       throw new UnauthorizedException("Current password is invalid");
     }
 
-    // Validar complejidad, longitud (12+), lista negra e histórico de las últimas 5
     passwordPolicyValidator.validate(request.newPassword(), user);
 
-    // Guardar hash actual en histórico (máximo 5)
     List<String> history =
         user.getPreviousPasswordHashes() != null
             ? new ArrayList<>(user.getPreviousPasswordHashes())
@@ -481,7 +472,6 @@ public class AuthService {
     user.setLockedUntil(null);
     user.setPasswordChangedAt(Instant.now());
     user.setPasswordExpiresAt(Instant.now().plus(PASSWORD_LIFETIME_DAYS, ChronoUnit.DAYS));
-    // Invalidar sesión anterior (reinicio de sesión)
     user.setRefreshToken(null);
     user.setRefreshTokenExpiresAt(null);
 

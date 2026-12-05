@@ -25,7 +25,6 @@ public interface PersonRepository extends MongoRepository<PersonDocument, String
 
   void deleteByAuthUserId(String authUserId);
 
-  // Verifica CI duplicado entre owners
   @Query(
       "{ 'taxId': ?0, '_class': { $in: ['owner', 'com.inmobiliaria.user_service.domain.OwnerDocument'] } }")
   Optional<PersonDocument> findOwnerByTaxId(String taxId);
@@ -33,14 +32,12 @@ public interface PersonRepository extends MongoRepository<PersonDocument, String
   @Query("{ 'taxId': ?0 }")
   Optional<PersonDocument> findByTaxId(String taxId);
 
-  // Verifica email duplicado entre todas las personas
   boolean existsByEmail(String email);
 
   @Query(
       "{ 'authUserId': ?0, '_class': { $in: ['employee', 'com.inmobiliaria.user_service.domain.EmployeeDocument'] } }")
   Optional<EmployeeDocument> findEmployeeByAuthUserId(String authUserId);
 
-  // Obtiene clientes inactivos después de una fecha límite
   @Query(
       "{ '_class': { $in: ['interested_client', 'com.inmobiliaria.user_service.domain.InterestedClientDocument'] }, "
           + "'activo': true, "

@@ -48,12 +48,6 @@ public class ReceiptService {
           "You do not have permission to upload receipts for this operation.");
     }
 
-    // if (!"PENDING".equalsIgnoreCase(operation.getStatus())) {
-    //   throw new IllegalArgumentException(
-    //       "Receipts can only be uploaded while the property is reserved.");
-    // }
-
-    // 1. Upload to MinIO
     String minioPath = minioStorageService.uploadFile(file, operationId);
 
     ReceiptDocument doc =
@@ -66,7 +60,7 @@ public class ReceiptService {
             .amount(request.getAmount().doubleValue())
             .currency(request.getCurrency())
             .notes(request.getConcept())
-            .paymentDate(request.getPaymentDate()) // Store the actual payment date
+            .paymentDate(request.getPaymentDate())
             .build();
 
     doc.setCreatedAt(Instant.now());
@@ -101,7 +95,6 @@ public class ReceiptService {
       throw new IllegalArgumentException("Receipt does not belong to this operation");
     }
 
-    // Permission Check: Only Admin or the Agent assigned to this operation can delete
     OperationDocument operation =
         operationRepository
             .findById(operationId)
@@ -112,10 +105,8 @@ public class ReceiptService {
           "You do not have permission to delete this receipt.");
     }
 
-    // Delete from MinIO
     minioStorageService.deleteFile(doc.getMinioObjectPath());
 
-    // Delete from Mongo
     receiptRepository.delete(doc);
   }
 
@@ -126,7 +117,6 @@ public class ReceiptService {
     }
 
     if (receiptProperties.upload() != null) {
-      // 1. Check size
       if (file.getSize() > receiptProperties.upload().maxSizeBytes()) {
         throw new com.inmobiliaria.operation_service.exception.ValidationException(
             "File size exceeds the limit of "
@@ -134,7 +124,6 @@ public class ReceiptService {
                 + " MB");
       }
 
-      // 2. Check type
       String contentType = file.getContentType();
       if (contentType == null || !receiptProperties.upload().allowedTypes().contains(contentType)) {
         throw new com.inmobiliaria.operation_service.exception.ValidationException(

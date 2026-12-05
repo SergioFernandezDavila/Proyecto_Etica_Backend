@@ -14,7 +14,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @AllArgsConstructor
 public class AuditLog {
   @Id private String id;
-  private String category; // "APPLICATION"
+  private String category;
   private String userId;
   private String action;
   private String propertyId;

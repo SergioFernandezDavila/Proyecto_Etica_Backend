@@ -6,7 +6,7 @@ import java.util.Map;
 public record SendInAppNotificationRequest(
     String recipientId,
     String type,
-    String interactionType, // Opcional, pero se puede usar "INTERES"
+    String interactionType,
     List<String> involvedUserIds,
     String subject,
     String content,

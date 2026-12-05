@@ -57,7 +57,6 @@ public class NotificationController {
     return ResponseEntity.ok(responseFactory.success("Email with attachment sent successfully"));
   }
 
-  // controller/NotificationController.java
   @PostMapping("/send")
   public ResponseEntity<ApiResponse<Void>> sendNotification(
       @Valid @RequestBody SendNotificationRequest req) {
@@ -72,7 +71,7 @@ public class NotificationController {
             .retryCount(0)
             .createdAt(LocalDateTime.now())
             .build();
-    notificationDispatcher.send(doc); // asíncrono
+    notificationDispatcher.send(doc);
     return ResponseEntity.accepted().body(responseFactory.success("Notificación encolada"));
   }
 

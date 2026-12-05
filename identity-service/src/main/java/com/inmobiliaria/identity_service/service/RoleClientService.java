@@ -25,10 +25,6 @@ public class RoleClientService {
     }
   }
 
-  /**
-   * Converts a list of role IDs (e.g. "rol_admin") into their corresponding role codes (e.g.
-   * "ADMIN") by calling access-control-service.
-   */
   public List<String> resolveRoleCodes(List<String> roleIds) {
     if (roleIds == null || roleIds.isEmpty()) {
       return List.of();

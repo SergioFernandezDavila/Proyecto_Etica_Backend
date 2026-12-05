@@ -26,10 +26,6 @@ public class DocumentController {
   private final DocumentService documentService;
   private final ResponseFactory responseFactory;
 
-  /**
-   * US1: Generate presigned URL for uploading a document Validates file type and size before
-   * issuing the URL
-   */
   @PostMapping("/upload-url")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<Map<String, String>>> generateUploadUrl(
@@ -43,7 +39,6 @@ public class DocumentController {
     return ResponseEntity.ok(responseFactory.success("Upload URL generated", data));
   }
 
-  /** US1: Confirm successful upload and register document in MongoDB. */
   @PostMapping("/confirm")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<DocumentResponse>> confirmUpload(
@@ -57,10 +52,6 @@ public class DocumentController {
         .body(responseFactory.created("Document registered successfully", data));
   }
 
-  /**
-   * US1 & US2: Get all documents for a property with temporary download URLs Permission check
-   * before generating any presigned GET URL
-   */
   @GetMapping("/property/{propertyId}")
   @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<List<DocumentResponse>>> getPropertyDocuments(
@@ -70,10 +61,6 @@ public class DocumentController {
     return ResponseEntity.ok(responseFactory.success("Documents retrieved", data));
   }
 
-  /**
-   * US1 & US2: Get a specific document with temporary download URL Permission check before
-   * generating presigned GET URL
-   */
   @GetMapping("/{documentId}")
   @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<DocumentResponse>> getDocument(
@@ -83,7 +70,6 @@ public class DocumentController {
     return ResponseEntity.ok(responseFactory.success("Document retrieved", data));
   }
 
-  /** US2: Update document access permissions (Admin only) */
   @PatchMapping("/{documentId}/permissions")
   @PreAuthorize("@perm.has('properties', 'update')")
   public ResponseEntity<ApiResponse<DocumentResponse>> updateDocumentPermissions(
@@ -95,10 +81,6 @@ public class DocumentController {
     return ResponseEntity.ok(responseFactory.success("Document permissions updated", data));
   }
 
-  /**
-   * US2: Generate a new temporary download URL for an existing document Useful when previous URL
-   * expired
-   */
   @PostMapping("/{documentId}/refresh-url")
   @PreAuthorize("@perm.has('properties', 'read')")
   public ResponseEntity<ApiResponse<Map<String, String>>> refreshDownloadUrl(
@@ -114,7 +96,6 @@ public class DocumentController {
     return ResponseEntity.ok(responseFactory.success("Download URL refreshed", data));
   }
 
-  /** Delete a document (Admin only) */
   @DeleteMapping("/{documentId}")
   @PreAuthorize("@perm.has('properties', 'delete')")
   public ResponseEntity<ApiResponse<Void>> deleteDocument(@PathVariable String documentId) {

@@ -22,7 +22,6 @@ public class IdentityDocumentService {
   public IdentityDocument uploadDocument(
       String personId, DocumentType documentType, MultipartFile file) {
 
-    // Enforce one per type: Throw error if it already exists
     boolean exists =
         repository.findByPersonId(personId).stream()
             .anyMatch(doc -> doc.getDocumentType() == documentType);

@@ -39,8 +39,6 @@ public abstract class PersonDocument extends BaseDocument {
 
   private PersonPreferences preferences;
 
-  // Constructor explícito con los 12 campos que usan las subclases en super(...)
-  // auditLog queda fuera — se inicializa solo con new ArrayList<>()
   public PersonDocument(
       String id,
       String authUserId,

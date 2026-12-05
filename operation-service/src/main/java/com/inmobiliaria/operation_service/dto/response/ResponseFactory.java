@@ -4,11 +4,8 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
-/** Centralized factory for building standardized API responses. */
 @Component
 public class ResponseFactory {
-
-  // ─── Success responses ───
 
   public <T> ApiResponse<T> success(String message, T data) {
     return ApiResponse.success(message, data);
@@ -50,8 +47,6 @@ public class ResponseFactory {
             .build();
     return ApiResponse.success(message, content, meta);
   }
-
-  // ─── Error responses ───
 
   public <T> ApiResponse<T> error(String message, List<ApiResponse.ApiError> errors) {
     return ApiResponse.error(message, errors);

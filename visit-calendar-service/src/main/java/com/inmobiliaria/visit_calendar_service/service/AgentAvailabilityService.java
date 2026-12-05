@@ -25,10 +25,6 @@ public class AgentAvailabilityService {
   private final AgentAvailabilityRepository availabilityRepository;
   private final AvailabilityTemplateRepository templateRepository;
 
-  /**
-   * Seeds the default "Standard Office Hours" template if it does not exist. Mon-Fri: 08:30-12:30
-   * and 14:30-18:30
-   */
   @PostConstruct
   public void seedStandardTemplate() {
     log.info("Checking template: Horario de Oficina Estándar...");
@@ -77,9 +73,6 @@ public class AgentAvailabilityService {
     templateRepository.save(standardTemplate);
     log.info("Horario de Oficina Estándar template seeded successfully.");
 
-    // Clean up any existing AgentAvailability slots applied from "Horario de Oficina Estándar" or
-    // "Standard Office Hours" that got
-    // saved as false
     List<AgentAvailability> standardSlots =
         availabilityRepository.findAll().stream()
             .filter(
@@ -111,7 +104,6 @@ public class AgentAvailabilityService {
   public AgentAvailability saveAvailability(String agentId, AgentAvailability availability) {
     availability.setAgentId(agentId);
 
-    // Check overlaps with existing slots of same type (Recurring or Exception date)
     validateNoOverlap(availability);
 
     return availabilityRepository.save(availability);
@@ -151,9 +143,8 @@ public class AgentAvailabilityService {
     availabilityRepository.deleteById(slotId);
   }
 
-  // Templates Management
   public AvailabilityTemplate createTemplate(AvailabilityTemplate template) {
-    template.setStandard(false); // Only seed standard can be true
+    template.setStandard(false);
     return templateRepository.save(template);
   }
 
@@ -231,10 +222,6 @@ public class AgentAvailabilityService {
     }
   }
 
-  /**
-   * Core validation engine. Checks if agent is available during [startTime, endTime] (UTC). Throws
-   * ScheduleConflictException if agent is not available.
-   */
   public void checkAgentAvailability(String agentId, Instant startTime, Instant endTime) {
     if (startTime == null || endTime == null) {
       throw new IllegalArgumentException("Start time and end time are required");
@@ -249,12 +236,9 @@ public class AgentAvailabilityService {
 
     List<AgentAvailability> allAvails = availabilityRepository.findByAgentId(agentId);
     if (allAvails.isEmpty()) {
-      // Si el agente no tiene horarios definidos, se considera disponible las 24 horas, los 7 días
-      // de la semana.
       return;
     }
 
-    // 1. Check exceptions first
     List<AgentAvailability> exceptions =
         allAvails.stream()
             .filter(
@@ -263,7 +247,6 @@ public class AgentAvailabilityService {
                         && specificDate.equals(a.getSpecificDate()))
             .toList();
 
-    // Check for unavailable exceptions (e.g. Holidays, blocks) overlapping proposed interval
     boolean hasUnavailableOverlap =
         exceptions.stream()
             .filter(a -> !a.isAvailable())
@@ -276,13 +259,10 @@ public class AgentAvailabilityService {
               + " en ese horario (Feriado o excepción de no-disponibilidad).");
     }
 
-    // 2. Check working hours (special exceptions or recurring slots)
     List<AgentAvailability> workingExceptions =
         exceptions.stream().filter(AgentAvailability::isAvailable).toList();
 
     if (!workingExceptions.isEmpty()) {
-      // If there are working exception slots on this date, proposed interval must be fully covered
-      // by them
       boolean isFullyCoveredByException =
           workingExceptions.stream()
               .anyMatch(a -> timesCover(localStart, localEnd, a.getStartTime(), a.getEndTime()));
@@ -294,7 +274,6 @@ public class AgentAvailabilityService {
                 + " tiene un horario especial y el propuesto queda fuera de sus horas permitidas.");
       }
     } else {
-      // Otherwise, check regular recurring working hours
       DayOfWeek dayOfWeek = startZdt.getDayOfWeek();
       List<AgentAvailability> recurring =
           allAvails.stream()
@@ -325,7 +304,6 @@ public class AgentAvailabilityService {
     }
   }
 
-  // Helpers
   private boolean timesOverlap(LocalTime s1, LocalTime e1, LocalTime s2, LocalTime e2) {
     return s1.isBefore(e2) && e1.isAfter(s2);
   }
@@ -353,7 +331,6 @@ public class AgentAvailabilityService {
     List<AgentAvailability> existing = availabilityRepository.findByAgentId(newAvail.getAgentId());
 
     for (AgentAvailability old : existing) {
-      // Exclude self if updating
       if (newAvail.getId() != null && newAvail.getId().equals(old.getId())) {
         continue;
       }

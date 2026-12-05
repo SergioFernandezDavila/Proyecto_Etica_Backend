@@ -18,14 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Servicio de lógica de negocio para solicitudes de visita de clientes.
- *
- * <p>HU3: Cliente buscador solicita agendar una cita. - PA1: El cliente solo ve propiedades
- * disponibles (lógica en property-service, aquí solo el POST). - PA2: Al crear la solicitud, se
- * genera una notificación al agente responsable. - PA3: Filtros de búsqueda (manejados en
- * property-service, aquí la cita).
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -39,10 +31,6 @@ public class VisitRequestService {
   private final AgentAvailabilityService agentAvailabilityService;
   private final VehicleService vehicleService;
 
-  /**
-   * PA1 + PA2 de HU3: El cliente solicita una cita para un inmueble. Se persiste la solicitud y se
-   * envía notificación al agente.
-   */
   public VisitRequestResponse createVisitRequest(ClientVisitRequestDTO dto) {
     log.debug(
         "Nueva solicitud de visita: cliente={}, propiedad={}",
@@ -70,7 +58,6 @@ public class VisitRequestService {
 
     VisitRequest saved = visitRequestRepository.save(request);
 
-    // PA2: Notificar al agente responsable del inmueble
     boolean notified = notificationService.notifyAgentOfVisitRequest(saved);
     if (notified) {
       saved.setNotificationSent(true);
@@ -94,7 +81,6 @@ public class VisitRequestService {
     if (startTime == null || endTime == null) {
       return true;
     }
-    // 1. Check agent availability (working hours)
     try {
       agentAvailabilityService.checkAgentAvailability(agentId, startTime, endTime);
     } catch (Exception e) {
@@ -106,7 +92,6 @@ public class VisitRequestService {
           e.getMessage());
       return true;
     }
-    // 2. Check if agent is busy
     List<CalendarEvent> agentConflicts =
         calendarEventRepository.findConflictingEventsForAgent(agentId, startTime, endTime);
     if (!agentConflicts.isEmpty()) {
@@ -114,13 +99,11 @@ public class VisitRequestService {
           "Agent {} has scheduling conflict (busy) for slot {} - {}", agentId, startTime, endTime);
       return true;
     }
-    // 3. Check property conflicts
     List<CalendarEvent> conflicts =
         calendarEventRepository.findConflictingEventsForNew(propertyId, startTime, endTime);
     return !conflicts.isEmpty();
   }
 
-  /** El agente acepta la solicitud de visita y crea el evento en el calendario. */
   public VisitRequestResponse acceptVisitRequest(
       String requestId, String agentId, AcceptVisitRequestDTO customTime) {
     VisitRequest request =
@@ -144,12 +127,10 @@ public class VisitRequestService {
       if (endTime == null) {
         endTime = startTime.plus(1, java.time.temporal.ChronoUnit.HOURS);
       }
-      // Validate this custom slot
       if (hasConflict(request.getPropertyId(), request.getAgentId(), startTime, endTime)) {
         throw new com.inmobiliaria.visit_calendar_service.exception.ScheduleConflictException(
             "El horario seleccionado está fuera de las horas laborables o tiene conflictos.");
       }
-      // Validate vehicle availability if specified
       if (vehicleId != null && !vehicleId.isBlank()) {
         try {
           vehicleService.checkVehicleAvailability(vehicleId, startTime, endTime, null);
@@ -159,7 +140,6 @@ public class VisitRequestService {
         }
       }
     } else {
-      // Automatic pick: preferred first, then alternative
       Instant preferredStart = request.getPreferredDateTime();
       Instant preferredEnd =
           preferredStart != null
@@ -191,7 +171,6 @@ public class VisitRequestService {
       }
     }
 
-    // Crear evento en el calendario
     CalendarEvent event =
         CalendarEvent.builder()
             .propertyId(request.getPropertyId())
@@ -216,7 +195,6 @@ public class VisitRequestService {
 
     CalendarEvent savedEvent = calendarEventRepository.save(event);
 
-    // Actualizar solicitud
     request.setStatus(VisitRequest.RequestStatus.ACCEPTED);
     request.setCalendarEventId(savedEvent.getId());
     request.setUpdatedAt(Instant.now());
@@ -228,7 +206,6 @@ public class VisitRequestService {
     return resp;
   }
 
-  /** El agente rechaza la solicitud de visita. */
   public VisitRequestResponse rejectVisitRequest(String requestId, String agentId) {
     VisitRequest request =
         visitRequestRepository
@@ -249,7 +226,6 @@ public class VisitRequestService {
     return toResponse(updated);
   }
 
-  /** Obtiene todas las solicitudes pendientes de un agente. */
   public List<VisitRequestResponse> getPendingRequestsForAgent(String agentId) {
     return visitRequestRepository
         .findByAgentIdAndStatus(agentId, VisitRequest.RequestStatus.PENDING)
@@ -258,7 +234,6 @@ public class VisitRequestService {
         .collect(Collectors.toList());
   }
 
-  /** Obtiene todas las solicitudes de un cliente. */
   public List<VisitRequestResponse> getClientRequests(String clientId) {
     return visitRequestRepository.findByClientId(clientId).stream()
         .map(this::toResponse)
@@ -267,7 +242,6 @@ public class VisitRequestService {
 
   public int getVisitCountForProperty(String propertyId) {
     return calendarEventRepository.findByPropertyId(propertyId).size();
-    // return visitRequestRepository.findByPropertyId(propertyId).size();
   }
 
   @Transactional
@@ -277,14 +251,12 @@ public class VisitRequestService {
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Visita no encontrada en calendario"));
 
-    // Permitir registro en visitas PROGRAMADAS o CONFIRMADAS
     if (event.getStatus() != CalendarEvent.EventStatus.SCHEDULED
         && event.getStatus() != CalendarEvent.EventStatus.CONFIRMED) {
       throw new IllegalStateException(
           "Solo se puede registrar resultado en visitas con estado PROGRAMADA o CONFIRMADA. Estado actual: "
               + event.getStatus());
     }
-    // validar que el agente autenticado sea el asignado a la visita (seguridad)
     if (!event.getAgentId().equals(agentId)) {
       throw new SecurityException("No tienes permiso para modificar esta visita");
     }
@@ -298,7 +270,6 @@ public class VisitRequestService {
 
     Visit visitToReturn = new Visit();
 
-    // Sincronizar en VisitRepository si existe
     visitRepository
         .findById(id)
         .ifPresentOrElse(
@@ -309,12 +280,9 @@ public class VisitRequestService {
               visit.setStatus(Visit.EventStatus.REALIZADA);
               visitRepository.save(visit);
 
-              // Registrar uso del vehículo si aplica, usando la visit sincronizada
               vehicleUsageService.recordUsage(visit, request.mileage());
             },
             () -> {
-              // Si no existe (porque es nueva de CalendarEvent), crear mock para
-              // vehicleUsageService
               Visit mockVisit = new Visit();
               mockVisit.setId(savedEvent.getId());
               mockVisit.setVehicleId(savedEvent.getVehicleId());
@@ -325,7 +293,6 @@ public class VisitRequestService {
               mockVisit.setStatus(Visit.EventStatus.REALIZADA);
               mockVisit.setResultado(ResultadoVisita.valueOf(request.resultado()));
 
-              // Mapear info para retorno
               visitToReturn.setId(savedEvent.getId());
               visitToReturn.setPropertyId(savedEvent.getPropertyId());
               visitToReturn.setPropertyName(savedEvent.getPropertyName());
@@ -341,7 +308,7 @@ public class VisitRequestService {
               vehicleUsageService.recordUsage(mockVisit, request.mileage());
             });
 
-    if (visitToReturn.getId() == null) { // if the ifPresent executed, visitToReturn is still empty
+    if (visitToReturn.getId() == null) {
       visitToReturn.setId(savedEvent.getId());
       visitToReturn.setPropertyId(savedEvent.getPropertyId());
       visitToReturn.setPropertyName(savedEvent.getPropertyName());

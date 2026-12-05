@@ -9,10 +9,6 @@ import feign.codec.Decoder;
 import java.io.IOException;
 import java.lang.reflect.Type;
 
-/**
- * Custom Feign Decoder that automatically unwraps the "data" field from the standardized
- * ApiResponse. This keeps the business services clean of the transport wrapper.
- */
 public class StandardApiResponseDecoder implements Decoder {
 
   private final ObjectMapper objectMapper;
@@ -29,7 +25,6 @@ public class StandardApiResponseDecoder implements Decoder {
 
     String bodyStr = Util.toString(response.body().asReader(Util.UTF_8));
 
-    // Construct the type ApiResponse<T> where T is the expected return type of the Feign method
     JavaType apiResponseType =
         objectMapper
             .getTypeFactory()

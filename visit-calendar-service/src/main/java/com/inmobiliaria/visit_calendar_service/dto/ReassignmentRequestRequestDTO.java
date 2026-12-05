@@ -2,7 +2,6 @@ package com.inmobiliaria.visit_calendar_service.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
-/** DTO para crear una solicitud de reasignación. Usado en: POST /api/visits/{id}/reassignment */
 public class ReassignmentRequestRequestDTO {
 
   @NotBlank(message = "El ID del agente destino es obligatorio.")

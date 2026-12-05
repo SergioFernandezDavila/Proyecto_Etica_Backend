@@ -71,35 +71,25 @@ class ImageServiceTest {
     uploadRequest.setMimeType("image/jpeg");
     uploadRequest.setFileSize(1024000L);
 
-    // Set security context
     SecurityContext securityContext = mock(SecurityContext.class);
     Authentication authentication = mock(Authentication.class);
     when(authentication.getPrincipal()).thenReturn("agent-123");
     when(securityContext.getAuthentication()).thenReturn(authentication);
     SecurityContextHolder.setContext(securityContext);
 
-    // Set reflection values for presignedExpiryMinutes
     ReflectionTestUtils.setField(imageService, "presignedExpiryMinutes", 15);
     ReflectionTestUtils.setField(imageService, "imagesBucket", "property-images");
   }
 
-  // Note: These tests primarily check the logic within ImageService methods, including validation
-  // and interaction with the StorageService.
-  // They do not cover the actual integration with MinIO or the full security context, which would
-  // require more complex setup or integration tests.
-
   @Test
   @DisplayName("generatePresignedUploadUrl should return upload URL for valid request")
   void testGeneratePresignedUploadUrl() {
-    // Arrange
     when(propertyRepository.findById("property-123")).thenReturn(Optional.of(testProperty));
     when(storageService.generatePresignedPutUrl(anyString(), anyString(), anyInt()))
         .thenReturn("https://minio.example.com/presigned-url");
 
-    // Act
     var result = imageService.generatePresignedUploadUrl(uploadRequest);
 
-    // Assert
     assertNotNull(result);
     assertTrue(result.containsKey("uploadUrl"));
     assertTrue(result.containsKey("objectKey"));
@@ -109,7 +99,6 @@ class ImageServiceTest {
   @Test
   @DisplayName("generateUploadPolicy should generate upload policy")
   void testGenerateUploadPolicy() {
-    // Arrange
     when(propertyRepository.findById("property-123")).thenReturn(Optional.of(testProperty));
     when(storageService.generateUploadPolicy(
             anyString(), anyString(), anyString(), anyLong(), anyInt()))
@@ -117,10 +106,8 @@ class ImageServiceTest {
             java.util.Map.of(
                 "url", "https://minio.example.com", "formData", java.util.Map.of("key", "value")));
 
-    // Act
     var result = imageService.generateUploadPolicy(uploadRequest);
 
-    // Assert
     assertNotNull(result);
     assertEquals("https://minio.example.com", result.getUrl());
     verify(storageService)
@@ -130,20 +117,16 @@ class ImageServiceTest {
   @Test
   @DisplayName("uploadImageDirectly should upload file successfully")
   void testUploadImageDirectly() {
-    // Arrange
     org.springframework.mock.web.MockMultipartFile file =
         new org.springframework.mock.web.MockMultipartFile(
             "file", "test.jpg", "image/jpeg", "test content".getBytes());
 
-    // Mock the void method
     doNothing()
         .when(storageService)
         .uploadObject(anyString(), anyString(), any(), anyLong(), anyString());
 
-    // Act
     String result = imageService.uploadImageDirectly("property-123", file);
 
-    // Assert
     assertNotNull(result);
     verify(storageService).uploadObject(anyString(), anyString(), any(), anyLong(), anyString());
   }

@@ -78,14 +78,12 @@ public class PasswordPolicyValidator {
         throw new ValidationException("La contraseña no puede contener su apellido.");
       }
 
-      // Impedir reutilizar la contraseña actual
       if (user.getPasswordHash() != null
           && passwordEncoder.matches(newPassword, user.getPasswordHash())) {
         throw new ValidationException(
             "La nueva contraseña no puede ser igual a la contraseña actual.");
       }
 
-      // Validación de histórico de las últimas 5 contraseñas
       if (user.getPreviousPasswordHashes() != null) {
         for (String oldHash : user.getPreviousPasswordHashes()) {
           if (passwordEncoder.matches(newPassword, oldHash)) {
@@ -131,14 +129,12 @@ public class PasswordPolicyValidator {
     "0123456789", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm"
   };
 
-  /** Rechaza palabras prohibidas, caracteres repetidos y secuencias triviales (A07). */
   private boolean isWeakPattern(String lowerPass) {
     for (String word : BANNED_WORDS) {
       if (lowerPass.contains(word)) {
         return true;
       }
     }
-    // 4 o más caracteres idénticos consecutivos (ej. aaaa, 1111)
     for (int i = 0; i + 3 < lowerPass.length(); i++) {
       char c = lowerPass.charAt(i);
       if (lowerPass.charAt(i + 1) == c
@@ -147,7 +143,6 @@ public class PasswordPolicyValidator {
         return true;
       }
     }
-    // secuencias de 5 o más caracteres (12345, abcde, qwert), en ambos sentidos
     for (String seq : SEQUENCES) {
       String rev = new StringBuilder(seq).reverse().toString();
       for (int i = 0; i + 5 <= seq.length(); i++) {

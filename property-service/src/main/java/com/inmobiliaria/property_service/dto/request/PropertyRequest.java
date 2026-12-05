@@ -7,10 +7,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.Set;
 
-/**
- * DTO para la creación de un nuevo inmueble. Contiene las validaciones necesarias para las pruebas
- * de aceptación.
- */
 public record PropertyRequest(
     @NotBlank(message = "El título es obligatorio para el inventario") String title,
     @NotBlank(message = "La dirección es requerida para el registro") String address,

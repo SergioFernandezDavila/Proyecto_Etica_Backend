@@ -22,18 +22,18 @@ public class ImageMetadata {
   private String mimeType;
   private Integer width;
   private Integer height;
-  private Boolean isPrimary; // Main property image
-  private Integer displayOrder; // Order in gallery
+  private Boolean isPrimary;
+  private Integer displayOrder;
   private Instant uploadedAt;
   private String uploadedBy;
   private String uploadedByName;
   private ImageStatus status;
 
-  @Builder.Default private Set<String> accessPolicy = new HashSet<>(); // For sensitive images
+  @Builder.Default private Set<String> accessPolicy = new HashSet<>();
 
   public enum ImageStatus {
     ACTIVE,
-    HIDDEN, // Admin hidden but not deleted
-    PROCESSING // Being processed/optimized
+    HIDDEN,
+    PROCESSING
   }
 }

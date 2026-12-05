@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** Servicio para calcular métricas de tiempo en inventario para propiedades. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -29,14 +28,6 @@ public class PropertyMetricsService {
 
   private final PropertyRepository propertyRepository;
 
-  /**
-   * Calcula las métricas de tiempo en inventario para todas las propiedades o filtradas.
-   *
-   * @param operationTypeFilter Filtro opcional por tipo de operación (VENTA, ALQUILER, ANTICRETICO)
-   * @param zoneFilter Filtro opcional por zona geográfica
-   * @param propertyTypeFilter Filtro opcional por tipo de inmueble
-   * @return InventoryMetricsResponse con todas las métricas calculadas
-   */
   public InventoryMetricsResponse calculateInventoryMetrics(
       String operationTypeFilter, String zoneFilter, String propertyTypeFilter) {
 
@@ -46,20 +37,17 @@ public class PropertyMetricsService {
         zoneFilter,
         propertyTypeFilter);
 
-    // Obtener todas las propiedades no eliminadas
     List<PropertyDocument> allProperties =
         propertyRepository.findByDeletedFalse().stream()
             .filter(p -> p.getStatus() != PropertyStatus.ELIMINADO)
             .collect(Collectors.toList());
 
-    // Aplicar filtros
     List<PropertyDocument> filteredProperties =
         applyFilters(allProperties, operationTypeFilter, zoneFilter, propertyTypeFilter);
 
     log.info(
         "Analyzing {} properties out of {} total", filteredProperties.size(), allProperties.size());
 
-    // Calcular días en inventario para cada propiedad
     Map<PropertyDocument, Double> daysInInventoryMap = new HashMap<>();
     List<Double> allDaysInInventory = new ArrayList<>();
 
@@ -67,14 +55,12 @@ public class PropertyMetricsService {
       Double daysInInventory = calculateDaysInInventory(property);
       if (daysInInventory != null && daysInInventory >= 0) {
         daysInInventoryMap.put(property, daysInInventory);
-        // Sólo incluir en el promedio de tiempo si el inmueble fue VENDIDO
         if (property.getStatus() == PropertyStatus.VENDIDO) {
           allDaysInInventory.add(daysInInventory);
         }
       }
     }
 
-    // Calcular estadísticas generales
     int totalPropertiesAnalyzed = filteredProperties.size();
     int totalSoldProperties =
         (int)
@@ -89,7 +75,6 @@ public class PropertyMetricsService {
     int totalActiveProperties =
         totalPropertiesAnalyzed - totalSoldProperties - totalRetiredProperties;
 
-    // Calcular percentiles y estadísticas
     double averageDaysInInventory = calculateAverage(allDaysInInventory);
     double medianDaysInInventory = calculateMedian(allDaysInInventory);
     double percentile25 = calculatePercentile(allDaysInInventory, 0.25);
@@ -100,15 +85,12 @@ public class PropertyMetricsService {
     double maxDaysInInventory =
         allDaysInInventory.isEmpty() ? 0 : Collections.max(allDaysInInventory);
 
-    // Desglose por tipo de inmueble
     Map<String, TypeMetrics> metricsByPropertyType =
         calculateMetricsByPropertyType(filteredProperties, daysInInventoryMap);
 
-    // Desglose por tipo de operación
     Map<String, OperationMetrics> metricsByOperationType =
         calculateMetricsByOperationType(filteredProperties, daysInInventoryMap);
 
-    // Desglose por zona
     Map<String, ZoneMetrics> metricsByZone =
         calculateMetricsByZone(filteredProperties, daysInInventoryMap);
 
@@ -132,15 +114,7 @@ public class PropertyMetricsService {
         propertyTypeFilter != null ? propertyTypeFilter : "TODOS");
   }
 
-  /**
-   * Calcula los días que una propiedad ha pasado en el inventario. Si está vendida o retirada,
-   * calcula desde createdAt hasta el cambio de estado. Si aún está activa, retorna null.
-   *
-   * @param property La propiedad a analizar
-   * @return Número de días en inventario, o null si no aplica
-   */
   private Double calculateDaysInInventory(PropertyDocument property) {
-    // Solo considerar propiedades VENDIDAS o RETIRADAS
     if (property.getStatus() != PropertyStatus.VENDIDO
         && property.getStatus() != PropertyStatus.RETIRADO) {
       return null;
@@ -151,11 +125,9 @@ public class PropertyMetricsService {
       return null;
     }
 
-    // Buscar el momento en que se cambió a VENDIDO o RETIRADO
     Instant endDate = findStatusChangeDate(property, property.getStatus());
 
     if (endDate == null) {
-      // Si no hay registro del cambio, usar updatedAt
       endDate = property.getUpdatedAt();
     }
 
@@ -163,24 +135,15 @@ public class PropertyMetricsService {
       return null;
     }
 
-    // Calcular días entre las dos fechas
     long daysBetween = ChronoUnit.DAYS.between(startDate, endDate);
     return (double) daysBetween;
   }
 
-  /**
-   * Busca la fecha en que una propiedad cambió a un estado específico usando el statusHistory.
-   *
-   * @param property La propiedad
-   * @param targetStatus El estado buscado
-   * @return La fecha del cambio, o null si no se encuentra
-   */
   private Instant findStatusChangeDate(PropertyDocument property, PropertyStatus targetStatus) {
     if (property.getStatusHistory() == null || property.getStatusHistory().isEmpty()) {
       return null;
     }
 
-    // Buscar el cambio más reciente a ese estado
     return property.getStatusHistory().stream()
         .filter(sh -> sh.getNewStatus().equals(targetStatus.name()))
         .max(Comparator.comparing(StatusHistory::getChangedAt))
@@ -188,15 +151,6 @@ public class PropertyMetricsService {
         .orElse(null);
   }
 
-  /**
-   * Aplica filtros a la lista de propiedades.
-   *
-   * @param properties Lista de propiedades a filtrar
-   * @param operationTypeFilter Tipo de operación (opcional)
-   * @param zoneFilter Zona geográfica (opcional)
-   * @param propertyTypeFilter Tipo de inmueble (opcional)
-   * @return Lista filtrada de propiedades
-   */
   private List<PropertyDocument> applyFilters(
       List<PropertyDocument> properties,
       String operationTypeFilter,
@@ -217,13 +171,6 @@ public class PropertyMetricsService {
         .collect(Collectors.toList());
   }
 
-  /**
-   * Calcula métricas agrupadas por tipo de inmueble.
-   *
-   * @param properties Lista de propiedades
-   * @param daysInInventoryMap Mapa de días en inventario por propiedad
-   * @return Mapa de métricas por tipo de inmueble
-   */
   private Map<String, TypeMetrics> calculateMetricsByPropertyType(
       List<PropertyDocument> properties, Map<PropertyDocument, Double> daysInInventoryMap) {
 
@@ -264,13 +211,6 @@ public class PropertyMetricsService {
     return metrics;
   }
 
-  /**
-   * Calcula métricas agrupadas por tipo de operación.
-   *
-   * @param properties Lista de propiedades
-   * @param daysInInventoryMap Mapa de días en inventario por propiedad
-   * @return Mapa de métricas por tipo de operación
-   */
   private Map<String, OperationMetrics> calculateMetricsByOperationType(
       List<PropertyDocument> properties, Map<PropertyDocument, Double> daysInInventoryMap) {
 
@@ -315,13 +255,6 @@ public class PropertyMetricsService {
     return metrics;
   }
 
-  /**
-   * Calcula métricas agrupadas por zona geográfica.
-   *
-   * @param properties Lista de propiedades
-   * @param daysInInventoryMap Mapa de días en inventario por propiedad
-   * @return Mapa de métricas por zona
-   */
   private Map<String, ZoneMetrics> calculateMetricsByZone(
       List<PropertyDocument> properties, Map<PropertyDocument, Double> daysInInventoryMap) {
 
@@ -362,12 +295,6 @@ public class PropertyMetricsService {
     return metrics;
   }
 
-  /**
-   * Calcula el promedio de una lista de números.
-   *
-   * @param values Lista de valores
-   * @return Promedio, o 0.0 si la lista está vacía
-   */
   private double calculateAverage(List<Double> values) {
     if (values.isEmpty()) {
       return 0.0;
@@ -375,12 +302,6 @@ public class PropertyMetricsService {
     return values.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
   }
 
-  /**
-   * Calcula la mediana de una lista de números.
-   *
-   * @param values Lista de valores
-   * @return Mediana, o 0.0 si la lista está vacía
-   */
   private double calculateMedian(List<Double> values) {
     if (values.isEmpty()) {
       return 0.0;
@@ -397,13 +318,6 @@ public class PropertyMetricsService {
     }
   }
 
-  /**
-   * Calcula un percentil de una lista de números.
-   *
-   * @param values Lista de valores
-   * @param percentile Percentil a calcular (entre 0 y 1, ej: 0.75 para P75)
-   * @return El valor del percentil, o 0.0 si la lista está vacía
-   */
   private double calculatePercentile(List<Double> values, double percentile) {
     if (values.isEmpty()) {
       return 0.0;

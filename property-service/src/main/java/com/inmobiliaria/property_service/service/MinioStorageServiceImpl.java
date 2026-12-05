@@ -31,7 +31,6 @@ public class MinioStorageServiceImpl implements StorageService {
       String bucket, String objectKey, String contentType, long maxSizeBytes, int expiryMinutes) {
 
     try {
-      // Internal operation uses internal client (minio:9000)
       ensureBucketExists(bucket);
 
       PostPolicy policy = new PostPolicy(bucket, ZonedDateTime.now().plusMinutes(expiryMinutes));
@@ -46,7 +45,6 @@ public class MinioStorageServiceImpl implements StorageService {
         }
       }
 
-      // Signing uses external client (Silent signing for 127.0.0.1)
       Map<String, String> formData = externalMinioClient.getPresignedPostFormData(policy);
 
       Map<String, Object> response = new HashMap<>();
@@ -116,7 +114,6 @@ public class MinioStorageServiceImpl implements StorageService {
   @Override
   public String generateTemporaryUrl(String bucket, String objectKey, int expiryMinutes) {
     try {
-      // Signing uses external client
       return externalMinioClient.getPresignedObjectUrl(
           GetPresignedObjectUrlArgs.builder()
               .method(Method.GET)
@@ -134,7 +131,6 @@ public class MinioStorageServiceImpl implements StorageService {
   public String generatePresignedPutUrl(String bucket, String objectKey, int expiryMinutes) {
     try {
       ensureBucketExists(bucket);
-      // Signing uses external client
       return externalMinioClient.getPresignedObjectUrl(
           GetPresignedObjectUrlArgs.builder()
               .method(Method.PUT)

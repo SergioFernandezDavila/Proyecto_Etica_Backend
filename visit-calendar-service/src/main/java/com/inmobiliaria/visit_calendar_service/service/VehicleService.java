@@ -14,11 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/**
- * Servicio agnóstico para la gestión de flota y asignación de vehículos. Implementa un patrón de
- * agregador para asegurar la consistencia de datos entre diferentes tipos de entidades
- * (CalendarEvent y Visit).
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -27,8 +22,6 @@ public class VehicleService {
   private final VehicleRepository vehicleRepository;
   private final CalendarEventRepository calendarEventRepository;
   private final VisitRepository visitRepository;
-
-  // ─── Gestión de Vehículos (CRUD) ─────────────────────────────────────────
 
   public List<Vehicle> getAllVehicles() {
     return vehicleRepository.findAll();
@@ -70,8 +63,6 @@ public class VehicleService {
   }
 
   private boolean isVehicleAvailableAt(String vehicleId, Instant dateTime) {
-    // Check conflicts at this specific time.
-    // We use dateTime as both start and end to find any occupancy that contains this point.
     List<CalendarEvent> eventConflicts =
         calendarEventRepository.findConflictingVehicles(
             vehicleId, dateTime, dateTime.plus(1, ChronoUnit.SECONDS));
@@ -85,12 +76,6 @@ public class VehicleService {
     return true;
   }
 
-  // ─── Lógica Agnóstica de Disponibilidad ──────────────────────────────────
-
-  /**
-   * Verifica la disponibilidad de un vehículo consultando TODAS las fuentes de ocupación. Esto
-   * asegura que un vehículo no sea reservado doblemente si existe en CalendarEvent o en Visit.
-   */
   public void checkVehicleAvailability(
       String vehicleId, Instant start, Instant end, String excludeId) {
     Vehicle vehicle =
@@ -102,7 +87,6 @@ public class VehicleService {
       throw new RuntimeException("El vehículo está en mantenimiento y no puede ser asignado.");
     }
 
-    // 1. Check conflicts in CalendarEvent
     List<CalendarEvent> eventConflicts =
         calendarEventRepository.findConflictingVehicles(vehicleId, start, end);
     boolean hasEventConflict = eventConflicts.stream().anyMatch(e -> !e.getId().equals(excludeId));
@@ -112,7 +96,6 @@ public class VehicleService {
           "Conflicto de horario: El vehículo ya está reservado o en tránsito en CalendarEvent.");
     }
 
-    // 2. Check conflicts in Visit (Agnostic Aggregation)
     List<Visit> visitConflicts = visitRepository.findConflictingVehicles(vehicleId, start, end);
     boolean hasVisitConflict = visitConflicts.stream().anyMatch(v -> !v.getId().equals(excludeId));
 
@@ -122,9 +105,6 @@ public class VehicleService {
     }
   }
 
-  // ─── Asignación de Vehículos ─────────────────────────────────────────────
-
-  /** Asigna un vehículo a un CalendarEvent. */
   public Visit assignVehicleToVisit(
       String eventId, String vehicleId, Integer travelGo, Integer travelBack) {
     CalendarEvent event =
@@ -146,7 +126,6 @@ public class VehicleService {
 
     CalendarEvent saved = calendarEventRepository.save(event);
 
-    // Convert CalendarEvent to Visit
     Visit visit = new Visit();
     visit.setId(saved.getId());
     visit.setPropertyId(saved.getPropertyId());
@@ -169,10 +148,6 @@ public class VehicleService {
     return visit;
   }
 
-  /**
-   * Asigna un vehículo a una Visit (Soporte para Reschedule). Mantiene la cohesión sin duplicar la
-   * lógica de negocio en el servicio del otro dev.
-   */
   public Visit assignVehicleToRescheduledVisit(
       String visitId, String vehicleId, Integer travelGo, Integer travelBack) {
     Visit visit =
@@ -190,7 +165,6 @@ public class VehicleService {
     visit.setVehicleId(vehicleId);
     visit.setTravelTimeGo(travelGo);
     visit.setTravelTimeBack(travelBack);
-    // Nota: El otro dev usa VisitStatus, asumimos que la asignación confirma la logística.
 
     return visitRepository.save(visit);
   }
@@ -201,7 +175,6 @@ public class VehicleService {
             .findById(visitId)
             .orElseThrow(() -> new ResourceNotFoundException("Visita no encontrada"));
 
-    // Convert CalendarEvent to Visit
     Visit visit = new Visit();
     visit.setId(event.getId());
     visit.setPropertyId(event.getPropertyId());

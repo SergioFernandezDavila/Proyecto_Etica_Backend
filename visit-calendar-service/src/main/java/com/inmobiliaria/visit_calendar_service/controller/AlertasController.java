@@ -23,7 +23,6 @@ public class AlertasController {
   private final DailySummaryService dailySummaryService;
   private final ResponseFactory responseFactory;
 
-  // Endpoint para obtener visitas próximas (recordatorios individuales)
   @GetMapping("/visitas-proximas")
   public ResponseEntity<ApiResponse<List<Visit>>> getUpcomingVisits(
       @RequestHeader("X-Auth-User-Id") String userId,
@@ -32,7 +31,6 @@ public class AlertasController {
     return ResponseEntity.ok(responseFactory.success("Próximas visitas obtenidas", visits));
   }
 
-  // Endpoint para obtener el resumen de visitas del día actual
   @GetMapping("/visitas-del-dia")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<List<Visit>>> getTodayVisits() {
@@ -47,7 +45,6 @@ public class AlertasController {
     return ResponseEntity.ok(responseFactory.success("Configuración obtenida", config));
   }
 
-  // Endpoint para actualizar la configuración de alertas
   @PutMapping("/admin/configuracion-alertas")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<ApiResponse<AlertConfig>> updateAlertConfig(
@@ -64,7 +61,6 @@ public class AlertasController {
         alertConfigService.updateConfig(
             enableDailySummary, enableIndividualReminders, anticipationMinutes, channel);
 
-    // Si se habilitó el resumen diario y aún no se envió hoy, enviarlo inmediatamente
     if (enableDailySummary) {
       dailySummaryService.sendImmediateSummaryIfNeeded();
     }

@@ -66,9 +66,7 @@ public class PropertyService {
       case NONE ->
           throw new AccessDeniedException(
               "No tiene permisos para realizar esta acción sobre inmuebles.");
-      case ANY -> {
-        // Acceso sin restricción de pertenencia
-      }
+      case ANY -> {}
       case ASSIGNED -> {
         if (userId == null || !userId.equals(property.getAssignedAgentId())) {
           throw new AccessDeniedException(
@@ -94,7 +92,6 @@ public class PropertyService {
     }
   }
 
-  /** Búsqueda avanzada con filtros dinámicos y seguridad por alcance (ScopeType). */
   public Map<String, Object> findWithFilters(
       String title,
       String type,
@@ -127,14 +124,12 @@ public class PropertyService {
     Query query = new Query();
     List<Criteria> filters = new ArrayList<>();
 
-    // 1. Manejo de borrado lógico (ELIMINADO)
     if (status != null && status.equalsIgnoreCase("ELIMINADO")) {
       filters.add(Criteria.where("deleted").is(true));
     } else {
       filters.add(Criteria.where("deleted").is(false));
     }
 
-    // 2. Filtro de estado específico
     if (status != null && !status.isBlank()) {
       try {
         filters.add(Criteria.where("status").is(PropertyStatus.valueOf(status.toUpperCase())));
@@ -142,7 +137,6 @@ public class PropertyService {
         log.warn("Invalid status requested: {}", status);
       }
     } else {
-      // DEFAULT: Hide VENDIDO properties from main listings unless explicitly requested
       filters.add(Criteria.where("status").ne(PropertyStatus.VENDIDO));
 
       if (scope != ScopeType.ANY) {
@@ -188,11 +182,8 @@ public class PropertyService {
       filters.add(Criteria.where("assignedAgentId").is(agentId));
     }
 
-    // 3. Aplicar ScopeType en la consulta
     switch (scope) {
-      case ANY -> {
-        // No se agrega filtro de pertenencia
-      }
+      case ANY -> {}
       case ASSIGNED -> {
         filters.add(Criteria.where("assignedAgentId").is(currentUserId));
       }
@@ -291,7 +282,6 @@ public class PropertyService {
 
     enforcePropertyScope(property, "update", agentId);
 
-    // Update allowed fields (price is NOT included)
     property.setTitle(request.title());
     property.setAddress(request.address());
     property.setZone(request.zone());
@@ -414,7 +404,6 @@ public class PropertyService {
         .add(new AssignmentHistory(prop.getAssignedAgentId(), Instant.now(), adminId));
     prop.setAssignedAgentId(request.agentId());
 
-    // --- NUEVO: Asignar el agente al dueño de la propiedad ---
     if (prop.getOwnerId() != null) {
       try {
         identityClient.updateUser(
@@ -451,7 +440,6 @@ public class PropertyService {
 
     enforcePropertyScope(prop, "update", adminId);
 
-    // Optional: Validate owner exists in identity service
     try {
       var owner = identityClient.findById(ownerId);
       if (owner == null || !"ACTIVE".equals(owner.status())) {
@@ -464,7 +452,6 @@ public class PropertyService {
     prop.setOwnerId(ownerId);
     prop.setUpdatedAt(Instant.now());
 
-    // Add to audit/assignment history if needed
     if (prop.getAssignmentHistory() == null) {
       prop.setAssignmentHistory(new ArrayList<>());
     }
@@ -505,9 +492,6 @@ public class PropertyService {
     return mapToResponse(propertyRepository.save(prop));
   }
 
-  /**
-   * Mapea el documento a DTO incluyendo la generación de URLs temporales firmadas para imágenes.
-   */
   public PropertyResponse mapToResponse(PropertyDocument doc) {
     List<String> urls = new ArrayList<>();
 
@@ -571,10 +555,6 @@ public class PropertyService {
         doc.getDetalleRetiro());
   }
 
-  /**
-   * CORRECCIÓN CRÍTICA: Eliminación de imagen estrictamente por ID. Esto evita que el API Gateway
-   * detecte caracteres maliciosos (//) en la URL de la petición.
-   */
   public PropertyResponse deleteImage(String propertyId, String imageId) {
     PropertyDocument property =
         propertyRepository
@@ -582,7 +562,6 @@ public class PropertyService {
             .orElseThrow(() -> new ResourceNotFoundException("Property not found: " + propertyId));
 
     if (property.getImages() != null) {
-      // Buscamos estrictamente por el ID interno generado en MongoDB (UUID)
       Optional<ImageMetadata> imgOpt =
           property.getImages().stream().filter(img -> img.getId().equals(imageId)).findFirst();
 
@@ -624,7 +603,6 @@ public class PropertyService {
     log.info("Propiedad {} marcada como eliminada (lógico) por admin: {}", id, adminId);
   }
 
-  // ========== RETIRAR FEATURE (with reason tracking - from Sprint3_DEV) ==========
   @Auditable(action = "PROPERTY_RETIRE")
   public PropertyResponse retireProperty(
       String id, RetirePropertyRequest request, String userId, List<String> roles) {
@@ -635,7 +613,6 @@ public class PropertyService {
 
     enforcePropertyScope(property, "delete", userId);
 
-    // Validación de estado previo
     if (property.getStatus() == PropertyStatus.VENDIDO
         || property.getStatus() == PropertyStatus.ELIMINADO) {
       throw new ValidationException(
@@ -645,14 +622,12 @@ public class PropertyService {
       throw new ValidationException("El inmueble ya se encuentra retirado.");
     }
 
-    // Validate reason details
     if (request.getMotivoRetiro() == RetirementReason.OTRO) {
       if (request.getDetalleRetiro() == null || request.getDetalleRetiro().isBlank()) {
         throw new ValidationException("Debe proporcionar un detalle cuando el motivo es 'Otro'.");
       }
     }
 
-    // Registrar historial de estado
     if (property.getStatusHistory() == null) property.setStatusHistory(new ArrayList<>());
     property
         .getStatusHistory()
@@ -664,7 +639,6 @@ public class PropertyService {
                 .changedBy(userId)
                 .build());
 
-    // Actualizar campos
     property.setStatus(PropertyStatus.RETIRADO);
     property.setMotivoRetiro(request.getMotivoRetiro());
     property.setDetalleRetiro(request.getDetalleRetiro());
@@ -674,7 +648,6 @@ public class PropertyService {
     return mapToResponse(propertyRepository.save(property));
   }
 
-  // ========== STATUS CHANGE (merged from both) ==========
   @Auditable(action = "STATUS_CHANGE")
   public PropertyResponse updateStatus(
       String id, String newStatus, String currentUserId, List<String> roles, boolean isInternal) {
@@ -686,7 +659,6 @@ public class PropertyService {
     PropertyStatus oldStatus = prop.getStatus();
     PropertyStatus targetStatus = PropertyStatus.valueOf(newStatus.toUpperCase());
 
-    // Delegate to retireProperty if target is RETIRADO
     if (targetStatus == PropertyStatus.RETIRADO) {
       throw new ValidationException(
           "No se puede cambiar el estado a RETIRADO a través de este endpoint. Use el endpoint específico /retirar con motivo.");
@@ -698,7 +670,6 @@ public class PropertyService {
         permissionEvaluator.getScope("properties", "update") == ScopeType.ANY
             || roles.contains("ROLE_ADMIN");
 
-    // --- Restriction: Business states must be driven by Operations ---
     if (!isInternal && !isAdmin) {
       if (targetStatus == PropertyStatus.VENDIDO
           || targetStatus == PropertyStatus.RESERVADO
@@ -710,18 +681,15 @@ public class PropertyService {
       }
     }
 
-    // Bloquear cualquier reversión de un estado "VENDIDO" (Terminal y definitivo)
     if (oldStatus == PropertyStatus.VENDIDO) {
       throw new ValidationException(
           "Esta propiedad ha sido marcada como VENDIDA de forma definitiva. No es posible revertir su estado.");
     }
 
-    // TRIGGER: Si se cambia a VENDIDO manualmente (por admin), crear registro de Operación
     if (targetStatus == PropertyStatus.VENDIDO && !isInternal) {
       triggerManualClosureOperation(prop, currentUserId, roles);
     }
 
-    // --- Registro de Historial (PA:2) ---
     if (prop.getStatusHistory() == null) {
       prop.setStatusHistory(new ArrayList<>());
     }
@@ -848,7 +816,6 @@ public class PropertyService {
     }
   }
 
-  // ========== REINCORPORATE FEATURE (US-59 - relist property) ==========
   @Auditable(action = "PROPERTY_REINCORPORATE")
   public PropertyResponse reincorporateProperty(String id, String userId, List<String> roles) {
     PropertyDocument prop =
@@ -858,14 +825,12 @@ public class PropertyService {
 
     PropertyStatus currentStatus = prop.getStatus();
 
-    // Validación: Solo se pueden reincorporar inmuebles RETIRADOS o VENDIDOS
     if (currentStatus != PropertyStatus.RETIRADO && currentStatus != PropertyStatus.VENDIDO) {
       throw new ConflictException(
           "Solo se pueden reincorporar inmuebles con estado RETIRADO o VENDIDO. Estado actual: "
               + currentStatus);
     }
 
-    // Registrar en el historial de estados
     if (prop.getStatusHistory() == null) {
       prop.setStatusHistory(new ArrayList<>());
     }
@@ -879,14 +844,12 @@ public class PropertyService {
                 .changedBy(userId)
                 .build());
 
-    // Actualizar estado principal y limpiar campos de retiro
     prop.setStatus(PropertyStatus.DISPONIBLE);
     prop.setDeleted(false);
     prop.setUpdatedAt(Instant.now());
     prop.setMotivoRetiro(null);
     prop.setDetalleRetiro(null);
 
-    // Si se reincorpora desde VENDIDO, cancelar la operación asociada
     if (currentStatus == PropertyStatus.VENDIDO) {
       try {
         var cancelledOperation =
@@ -908,12 +871,10 @@ public class PropertyService {
   }
 
   public List<PropertyResponse> findSuggestedProperties(String buscadorId) {
-    // 1. Obtener preferencias del user-service
     UserClient.UserPreferenceResponse prefs = userClient.getPersonPreferences(buscadorId);
 
     if (prefs == null) return Collections.emptyList();
 
-    // 2. Construir Query dinámica para MongoDB
     Query query = new Query();
     query.addCriteria(Criteria.where("status").is("DISPONIBLE"));
     query.addCriteria(Criteria.where("deleted").is(false));
@@ -946,17 +907,11 @@ public class PropertyService {
         .collect(Collectors.toList());
   }
 
-  /**
-   * Genera un reporte detallado del inventario actual con un resumen ejecutivo de totales y cálculo
-   * de días en inventario vigentes a la fecha actual para inmuebles activos.
-   */
   public com.inmobiliaria.property_service.dto.response.InventoryReportResponse
       generateInventoryReport(String status, OperationType operationType) {
 
-    // Obtener todos los inmuebles que no sufrieron un borrado lógico
     List<PropertyDocument> allActiveInventory = propertyRepository.findByDeletedFalse();
 
-    // 1. Calcular totales globales para el Resumen Ejecutivo (Dashboard Indicators)
     Map<String, Long> totalsByStatus =
         allActiveInventory.stream()
             .collect(
@@ -974,7 +929,6 @@ public class PropertyService {
                             : "SIN_ESPECIFICAR",
                     Collectors.counting()));
 
-    // 2. Filtrar y transformar el listado detallado para la tabla del reporte
     List<com.inmobiliaria.property_service.dto.response.InventoryReportResponse.PropertyReportItem>
         reportItems =
             allActiveInventory.stream()
@@ -997,11 +951,8 @@ public class PropertyService {
                                 .withZone(java.time.ZoneId.of("UTC"))
                                 .format(p.getCreatedAt());
 
-                        Instant endDate =
-                            Instant.now(); // Por defecto: fecha actual para inmuebles activos (PA3)
+                        Instant endDate = Instant.now();
 
-                        // Si el inmueble ya fue consolidado o retirado, calcular hasta su evento de
-                        // cambio
                         if (p.getStatus() == PropertyStatus.VENDIDO
                             || p.getStatus() == PropertyStatus.RETIRADO) {
                           if (p.getStatusHistory() != null && !p.getStatusHistory().isEmpty()) {
@@ -1070,7 +1021,6 @@ public class PropertyService {
       String bucket = parts[0];
       String objectKey = parts[1];
 
-      // Protección SSRF y Path Traversal: solo permitir el bucket de imágenes configurado
       if (!imagesBucket.equals(bucket) || objectKey.contains("..")) {
         log.warn("Blocked unauthorized bucket or path traversal attempt: bucket={}", bucket);
         return null;
@@ -1138,7 +1088,6 @@ public class PropertyService {
       }
     }
 
-    // Explicit currency format: e.g. $500,000.00
     String formattedPrice = "N/A";
     if (property.getPrice() != null) {
       java.text.DecimalFormat formatter =

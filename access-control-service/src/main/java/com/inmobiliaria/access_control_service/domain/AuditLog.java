@@ -15,10 +15,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @AllArgsConstructor
 public class AuditLog {
   @Id private String id;
-  private String action; // ROLE_CREATE, ROLE_UPDATE, ROLE_DELETE, ROLE_MATRIX_UPDATE,
-  // PERMISSION_ASSIGN, PERMISSION_REVOKE
-  private String category; // SECURITY / APPLICATION
-  private String status; // SUCCESS / FAILURE
+  private String action;
+  private String category;
+  private String status;
   private String roleId;
   private String roleCode;
   private String performedBy;

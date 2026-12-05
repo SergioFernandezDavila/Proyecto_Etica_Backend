@@ -61,8 +61,6 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex) {
-    // Errores HTTP propios de Spring (404, 405, 415...) conservan su codigo; no son 500 (tolerancia
-    // a errores)
     if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
       return ResponseEntity.status(errorResponse.getStatusCode())
           .body(responseFactory.error("La solicitud no pudo ser procesada"));

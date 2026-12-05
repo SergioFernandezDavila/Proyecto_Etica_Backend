@@ -95,7 +95,6 @@ public class AuditController {
           "ROLE_DELETE",
           "ROLE_CREATE");
 
-  /** Alerta de seguridad derivada de un evento de auditoría de roles o permisos. */
   public record SecurityAlert(
       String id,
       String alertType,
@@ -108,10 +107,6 @@ public class AuditController {
       Instant createdAt,
       boolean dispatched) {}
 
-  /**
-   * Alertas por cambios de permisos y roles: cada modificación (o intento fallido) genera una
-   * alerta visible en el panel de seguridad.
-   */
   @GetMapping("/alerts")
   @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<ApiResponse<List<SecurityAlert>>> getAlerts(
@@ -159,7 +154,6 @@ public class AuditController {
         true);
   }
 
-  /** Exportación CSV del historial de roles y permisos (mismos filtros que la consulta). */
   @GetMapping(value = "/export", produces = "text/csv")
   @PreAuthorize("@perm.has('audit', 'read')")
   public ResponseEntity<String> exportCsv(
@@ -218,9 +212,6 @@ public class AuditController {
         .body(csv.toString());
   }
 
-  /**
-   * Escapa comillas y neutraliza fórmulas (=, +, -, @) para evitar inyección en hojas de cálculo.
-   */
   private static String csvCell(String value) {
     String v = value == null ? "" : value;
     if (!v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0) {

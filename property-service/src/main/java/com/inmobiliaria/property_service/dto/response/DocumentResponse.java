@@ -22,6 +22,6 @@ public class DocumentResponse {
   private DocumentMetadata.DocumentStatus status;
   private Set<String> accessPolicy;
   private Instant validUntil;
-  private String temporaryDownloadUrl; // Presigned URL for download (temporary)
-  private Integer expiresInSeconds; // Expiration time for the URL
+  private String temporaryDownloadUrl;
+  private Integer expiresInSeconds;
 }

@@ -38,7 +38,7 @@ public class JwtService {
 
   public String generatePreAuthToken(String userId) {
     Instant now = Instant.now();
-    Instant expiration = now.plusSeconds(300); // 5 minutes validity
+    Instant expiration = now.plusSeconds(300);
 
     return Jwts.builder()
         .setSubject(userId)

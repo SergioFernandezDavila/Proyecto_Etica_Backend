@@ -39,13 +39,11 @@ public class OperationService {
       return new ArrayList<>();
     }
 
-    // Clean and normalize roles: "[ROLE_ADMIN, AGENT]" -> ["ROLE_ADMIN", "AGENT"]
     String cleanRoles =
         rolesHeader.replace("[", "").replace("]", "").replace(" ", "").toUpperCase();
     List<String> roles = Arrays.asList(cleanRoles.split(","));
     log.debug("[OperationService] Normalized roles: {}", roles);
 
-    // Check for Admin (flexible check)
     if (roles.contains("ROLE_ADMIN") || roles.contains("ADMIN")) {
       log.info("[OperationService] User {} has ADMIN privileges. Fetching all operations.", userId);
       return latestOperationPerProperty(operationRepository.findAll()).stream()
@@ -55,14 +53,12 @@ public class OperationService {
 
     Set<OperationDocument> combinedOperations = new HashSet<>();
 
-    // Check for Agent
     if (roles.contains("ROLE_AGENT") || roles.contains("AGENT")) {
       List<OperationDocument> agentOps = operationRepository.findByAgentId(userId);
       log.debug("[OperationService] Found {} operations for agent: {}", agentOps.size(), userId);
       combinedOperations.addAll(agentOps);
     }
 
-    // Owner and Client check (based on ID match in document)
     List<OperationDocument> ownerOps = operationRepository.findByOwnerId(userId);
     List<OperationDocument> clientOps = operationRepository.findByClientId(userId);
 
@@ -132,7 +128,6 @@ public class OperationService {
 
   public OperationResponse create(
       OperationRequest request, String userId, String roles, boolean syncProperty) {
-    // Prevent duplicate closure
     if ("CLOSED".equalsIgnoreCase(request.getStatus())) {
       operationRepository
           .findByPropertyIdAndStatus(request.getPropertyId(), "CLOSED")
@@ -186,7 +181,6 @@ public class OperationService {
 
   public OperationResponse updateStatus(
       String id, String status, String userId, String rolesHeader) {
-    // Buscar la operación una sola vez
     OperationDocument operation =
         operationRepository
             .findById(id)
@@ -194,13 +188,11 @@ public class OperationService {
 
     String oldStatus = operation.getStatus();
 
-    // Normalizar roles - agregar import org.springframework.http.HttpStatus si es necesario
     if (rolesHeader == null) rolesHeader = "";
     String cleanRoles =
         rolesHeader.replace("[", "").replace("]", "").replace(" ", "").toUpperCase();
     List<String> rawRoles = Arrays.asList(cleanRoles.split(","));
 
-    // Normalizar roles (asegurar que tengan prefijo ROLE_)
     List<String> normalizedRoles =
         rawRoles.stream()
             .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
@@ -214,7 +206,6 @@ public class OperationService {
           "Only Admins or the assigned Agent can update the operation status.");
     }
 
-    // Validaciones de estado
     if ("CLOSED".equalsIgnoreCase(oldStatus) && !"CANCELLED".equalsIgnoreCase(status)) {
       throw new ValidationException(
           "Esta operación ya ha sido CERRADA de forma definitiva y no puede ser modificada.");
@@ -224,7 +215,6 @@ public class OperationService {
       throw new ValidationException("La operación ya ha sido cancelada y no puede ser reactivada.");
     }
 
-    // Actualizar estado
     operation.setStatus(status);
     operation.setUpdatedAt(Instant.now());
     appendStatusHistory(operation, oldStatus, status, userId, "Operation status updated");
