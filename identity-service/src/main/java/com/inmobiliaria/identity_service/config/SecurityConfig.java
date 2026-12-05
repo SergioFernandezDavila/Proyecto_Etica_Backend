@@ -25,6 +25,7 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(
                         "/auth/login",
+                        "/auth/register",
                         "/auth/refresh",
                         "/auth/change-password",
                         "/auth/2fa/verify-login")

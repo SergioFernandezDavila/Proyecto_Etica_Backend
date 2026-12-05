@@ -1,6 +1,8 @@
 package com.inmobiliaria.user_service.service;
 
 import com.inmobiliaria.user_service.client.AccessControlClient;
+import com.inmobiliaria.user_service.client.AccessControlClient.ExternalRoleResponse;
+import com.inmobiliaria.user_service.client.IdentityClient;
 import com.inmobiliaria.user_service.domain.AdminDocument;
 import com.inmobiliaria.user_service.domain.AuditEntry;
 import com.inmobiliaria.user_service.domain.AuditLogDocument;
@@ -15,14 +17,21 @@ import com.inmobiliaria.user_service.dto.request.CreatePersonRequest;
 import com.inmobiliaria.user_service.dto.request.SearchPreferencesRequest;
 import com.inmobiliaria.user_service.dto.request.UpdatePersonRequest;
 import com.inmobiliaria.user_service.dto.response.PersonResponse;
+import com.inmobiliaria.user_service.exception.AccessDeniedException;
 import com.inmobiliaria.user_service.exception.ResourceAlreadyExistsException;
 import com.inmobiliaria.user_service.exception.ResourceNotFoundException;
+import com.inmobiliaria.user_service.exception.ValidationException;
 import com.inmobiliaria.user_service.repository.AuditLogRepository;
 import com.inmobiliaria.user_service.repository.PersonRepository;
+import com.inmobiliaria.user_service.security.PermissionEvaluatorService;
+import com.inmobiliaria.user_service.security.ScopeType;
+import feign.FeignException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -40,22 +49,30 @@ public class PersonService {
 
   private final PersonRepository personRepository;
   private final AccessControlClient accessControlClient;
+  private final IdentityClient identityClient;
   private final AuditLogRepository auditLogRepository;
+  private final PermissionEvaluatorService permissionEvaluatorService;
 
   public PersonResponse create(CreatePersonRequest request) {
     log.info("Creating person profile for authUserId: {}", request.authUserId());
+    assertCreateScope(request.assignedAgentId());
 
     if (personRepository.existsByAuthUserId(request.authUserId())) {
       throw new ResourceAlreadyExistsException(
           "Profile already exists for authUserId: " + request.authUserId());
     }
 
-    if (request.roleIds() != null && !request.roleIds().isEmpty()) {
-      boolean validRoles = accessControlClient.validateRoleIds(request.roleIds());
-      if (!validRoles) {
-        throw new ResourceNotFoundException("One or more role IDs are invalid");
-      }
+    String normalizedEmail = request.email().trim().toLowerCase();
+    if (personRepository.existsByEmail(normalizedEmail)) {
+      throw new ResourceAlreadyExistsException("Email already exists: " + normalizedEmail);
     }
+
+    List<ExternalRoleResponse> resolvedRoles = resolveAndValidateRoles(request.roleIds(), false);
+    List<String> canonicalRoleIds =
+        resolvedRoles.isEmpty()
+            ? request.roleIds()
+            : resolvedRoles.stream().map(ExternalRoleResponse::id).distinct().toList();
+    boolean computedCustom = isAnyCustomRole(resolvedRoles);
 
     PersonDocument document;
     switch (request.personType()) {
@@ -63,26 +80,28 @@ public class PersonService {
           document =
               AdminDocument.builder()
                   .authUserId(request.authUserId())
-                  .firstName(request.firstName())
-                  .lastName(request.lastName())
-                  .fullName(request.firstName() + " " + request.lastName())
+                  .firstName(request.firstName().trim())
+                  .lastName(request.lastName().trim())
+                  .fullName(request.firstName().trim() + " " + request.lastName().trim())
                   .birthDate(request.birthDate())
-                  .phone(request.phone())
-                  .email(request.email())
-                  .roleIds(request.roleIds())
+                  .phone(request.phone().trim())
+                  .email(normalizedEmail)
+                  .roleIds(canonicalRoleIds)
+                  .customRole(computedCustom)
                   .assignedAgentId(request.assignedAgentId())
                   .build();
       case EMPLOYEE ->
           document =
               EmployeeDocument.builder()
                   .authUserId(request.authUserId())
-                  .firstName(request.firstName())
-                  .lastName(request.lastName())
-                  .fullName(request.firstName() + " " + request.lastName())
+                  .firstName(request.firstName().trim())
+                  .lastName(request.lastName().trim())
+                  .fullName(request.firstName().trim() + " " + request.lastName().trim())
                   .birthDate(request.birthDate())
-                  .phone(request.phone())
-                  .email(request.email())
-                  .roleIds(request.roleIds())
+                  .phone(request.phone().trim())
+                  .email(normalizedEmail)
+                  .roleIds(canonicalRoleIds)
+                  .customRole(computedCustom)
                   .assignedAgentId(request.assignedAgentId())
                   .department(request.department())
                   .position(request.position())
@@ -92,13 +111,14 @@ public class PersonService {
           document =
               OwnerDocument.builder()
                   .authUserId(request.authUserId())
-                  .firstName(request.firstName())
-                  .lastName(request.lastName())
-                  .fullName(request.firstName() + " " + request.lastName())
+                  .firstName(request.firstName().trim())
+                  .lastName(request.lastName().trim())
+                  .fullName(request.firstName().trim() + " " + request.lastName().trim())
                   .birthDate(request.birthDate())
-                  .phone(request.phone())
-                  .email(request.email())
-                  .roleIds(request.roleIds())
+                  .phone(request.phone().trim())
+                  .email(normalizedEmail)
+                  .roleIds(canonicalRoleIds)
+                  .customRole(computedCustom)
                   .assignedAgentId(request.assignedAgentId())
                   .taxId(request.taxId())
                   .address(request.address())
@@ -108,13 +128,14 @@ public class PersonService {
           document =
               InterestedClientDocument.builder()
                   .authUserId(request.authUserId())
-                  .firstName(request.firstName())
-                  .lastName(request.lastName())
-                  .fullName(request.firstName() + " " + request.lastName())
+                  .firstName(request.firstName().trim())
+                  .lastName(request.lastName().trim())
+                  .fullName(request.firstName().trim() + " " + request.lastName().trim())
                   .birthDate(request.birthDate())
-                  .phone(request.phone())
-                  .email(request.email())
-                  .roleIds(request.roleIds())
+                  .phone(request.phone().trim())
+                  .email(normalizedEmail)
+                  .roleIds(canonicalRoleIds)
+                  .customRole(computedCustom)
                   .assignedAgentId(request.assignedAgentId())
                   .preferredContactMethod(request.preferredContactMethod())
                   .budget(request.budget())
@@ -147,6 +168,11 @@ public class PersonService {
   }
 
   public Page<PersonResponse> findAll(String type, Boolean activo, Pageable pageable) {
+    ScopeType scope = permissionEvaluatorService.getScope("users", "read");
+    if (scope == ScopeType.NONE) {
+      throw new AccessDeniedException("No tiene permisos para listar usuarios");
+    }
+
     List<PersonDocument> all;
 
     if (type != null && !type.isBlank()) {
@@ -161,7 +187,9 @@ public class PersonService {
       all = personRepository.findAll();
     }
 
-    Stream<PersonDocument> stream = all.stream();
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    Stream<PersonDocument> stream =
+        all.stream().filter(p -> matchesReadScope(p, scope, currentUserId));
 
     if (activo != null) {
       stream =
@@ -187,25 +215,34 @@ public class PersonService {
   }
 
   public PersonResponse findById(String id) {
-    return personRepository
-        .findById(id)
-        .map(this::mapToResponse)
-        .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
+    PersonDocument person =
+        personRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
+    assertScopeAccess(person, "read", true);
+    return mapToResponse(person);
   }
 
   public PersonResponse findByAuthUserId(String authUserId) {
-    return personRepository
-        .findByAuthUserId(authUserId)
-        .map(this::mapToResponse)
-        .orElseThrow(
-            () -> new ResourceNotFoundException("Person not found with authUserId: " + authUserId));
+    PersonDocument person =
+        personRepository
+            .findByAuthUserId(authUserId)
+            .orElseThrow(
+                () ->
+                    new ResourceNotFoundException(
+                        "Person not found with authUserId: " + authUserId));
+    assertScopeAccess(person, "read", true);
+    return mapToResponse(person);
   }
 
   public PersonResponse findPersonByTaxId(String taxId) {
-    return personRepository
-        .findByTaxId(taxId)
-        .map(this::mapToResponse)
-        .orElseThrow(() -> new ResourceNotFoundException("Person not found with taxId: " + taxId));
+    PersonDocument person =
+        personRepository
+            .findByTaxId(taxId)
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Person not found with taxId: " + taxId));
+    assertScopeAccess(person, "read", true);
+    return mapToResponse(person);
   }
 
   public PersonResponse update(String id, UpdatePersonRequest request) {
@@ -213,6 +250,7 @@ public class PersonService {
         personRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
+    assertScopeAccess(person, "update", true);
 
     List<AuditEntry.FieldChange> changes = new ArrayList<>();
 
@@ -360,29 +398,53 @@ public class PersonService {
       Set.of("rol_admin", "rol_osi", "rol_agent", "rol_owner", "rol_interested_client");
 
   public PersonResponse assignRoles(String id, List<String> roleIds, boolean isCustom) {
+    return assignRoles(id, roleIds, isCustom, true);
+  }
+
+  public PersonResponse assignRoles(
+      String id, List<String> roleIds, boolean isCustom, boolean syncWithIdentity) {
     PersonDocument person =
         personRepository
             .findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
-
-    if (roleIds != null && !roleIds.isEmpty()) {
-      boolean validRoles = accessControlClient.validateRoleIds(roleIds);
-      if (!validRoles) {
-        throw new ResourceNotFoundException("One or more role IDs are invalid");
-      }
+            .orElseGet(
+                () ->
+                    personRepository
+                        .findByAuthUserId(id)
+                        .orElseThrow(
+                            () ->
+                                new ResourceNotFoundException("Person not found with id: " + id)));
+    assertScopeAccess(person, "update", false);
+    String callerId = permissionEvaluatorService.getCurrentUserId();
+    if (callerId != null
+        && (callerId.equals(person.getAuthUserId()) || callerId.equals(person.getId()))) {
+      throw new AccessDeniedException(
+          "Regla de seguridad: Un usuario no puede auto-asignarse o modificar sus propios roles.");
     }
 
-    boolean computedCustom =
-        isCustom
-            || (roleIds != null
-                && roleIds.stream().anyMatch(roleId -> !SYSTEM_ROLE_IDS.contains(roleId)));
+    List<ExternalRoleResponse> resolvedRoles = resolveAndValidateRoles(roleIds, true);
+    List<String> canonicalRoleIds =
+        resolvedRoles.stream().map(ExternalRoleResponse::id).distinct().toList();
+    boolean computedCustom = isCustom || isAnyCustomRole(resolvedRoles);
+
+    if (syncWithIdentity && person.getAuthUserId() != null && !person.getAuthUserId().isBlank()) {
+      try {
+        identityClient.assignRole(
+            person.getAuthUserId(),
+            new IdentityClient.AssignRoleRequest(canonicalRoleIds),
+            "user-service");
+      } catch (FeignException.NotFound ex) {
+        log.warn(
+            "Identity user not found for authUserId {} while syncing roles; updating profile only.",
+            person.getAuthUserId());
+      }
+    }
 
     List<AuditEntry.FieldChange> changes = new ArrayList<>();
     changes.add(
         AuditEntry.FieldChange.builder()
             .field("roleIds")
             .oldValue(person.getRoleIds() != null ? person.getRoleIds().toString() : "[]")
-            .newValue(roleIds != null ? roleIds.toString() : "[]")
+            .newValue(canonicalRoleIds.toString())
             .build());
     changes.add(
         AuditEntry.FieldChange.builder()
@@ -411,7 +473,7 @@ public class PersonService {
     }
     person.getAuditLog().add(entry);
 
-    person.setRoleIds(roleIds);
+    person.setRoleIds(canonicalRoleIds);
     person.setCustomRole(computedCustom);
     person.setUpdatedAt(Instant.now());
 
@@ -420,6 +482,11 @@ public class PersonService {
 
   public PersonResponse assignRolesByAuthUserId(
       String authUserId, List<String> roleIds, boolean isCustom) {
+    return assignRolesByAuthUserId(authUserId, roleIds, isCustom, true);
+  }
+
+  public PersonResponse assignRolesByAuthUserId(
+      String authUserId, List<String> roleIds, boolean isCustom, boolean syncWithIdentity) {
     PersonDocument person =
         personRepository
             .findByAuthUserId(authUserId)
@@ -427,20 +494,95 @@ public class PersonService {
                 () ->
                     new ResourceNotFoundException(
                         "Person not found with authUserId: " + authUserId));
-    return assignRoles(person.getId(), roleIds, isCustom);
+    return assignRoles(person.getId(), roleIds, isCustom, syncWithIdentity);
+  }
+
+  private List<ExternalRoleResponse> resolveAndValidateRoles(
+      List<String> rawRoleIds, boolean required) {
+    if (rawRoleIds == null || rawRoleIds.isEmpty()) {
+      if (required) {
+        throw new ValidationException("At least one valid role must be provided");
+      }
+      return List.of();
+    }
+
+    List<String> cleanedInputs = new ArrayList<>(rawRoleIds.size());
+    for (String raw : rawRoleIds) {
+      if (raw == null || raw.isBlank()) {
+        throw new ValidationException("Role list cannot contain null or blank values");
+      }
+      cleanedInputs.add(raw.trim());
+    }
+
+    List<ExternalRoleResponse> resolved = accessControlClient.findByIds(cleanedInputs);
+    if (resolved == null || resolved.isEmpty()) {
+      throw new ResourceNotFoundException("One or more role IDs are invalid or inactive");
+    }
+
+    Map<String, ExternalRoleResponse> uniqueById = new LinkedHashMap<>();
+    for (ExternalRoleResponse role : resolved) {
+      if (role != null && Boolean.TRUE.equals(role.active()) && role.id() != null) {
+        uniqueById.putIfAbsent(role.id(), role);
+      }
+    }
+
+    Set<String> matchedIds = uniqueById.keySet();
+    Set<String> matchedCodes =
+        uniqueById.values().stream()
+            .map(ExternalRoleResponse::code)
+            .map(PersonService::normalizeRoleCode)
+            .collect(Collectors.toSet());
+
+    boolean allMatched =
+        cleanedInputs.stream()
+            .allMatch(
+                input ->
+                    matchedIds.contains(input) || matchedCodes.contains(normalizeRoleCode(input)));
+
+    if (!allMatched) {
+      throw new ResourceNotFoundException("One or more role IDs are invalid or inactive");
+    }
+
+    return new ArrayList<>(uniqueById.values());
+  }
+
+  private boolean isAnyCustomRole(List<ExternalRoleResponse> roles) {
+    return roles.stream()
+        .anyMatch(
+            role ->
+                "CUSTOM".equalsIgnoreCase(role.type())
+                    || (role.type() == null && !SYSTEM_ROLE_IDS.contains(role.id())));
+  }
+
+  private static String normalizeRoleCode(String rawRole) {
+    if (rawRole == null) {
+      return "";
+    }
+    String normalized = rawRole.trim().toUpperCase();
+    if (normalized.startsWith("ROLE_")) {
+      normalized = normalized.substring(5);
+    }
+    return normalized;
   }
 
   public void deleteById(String id) {
-    if (!personRepository.existsById(id)) {
-      throw new ResourceNotFoundException("Person not found with id: " + id);
-    }
+    PersonDocument person =
+        personRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Person not found with id: " + id));
+    assertScopeAccess(person, "delete", false);
     personRepository.deleteById(id);
   }
 
   public void deleteByAuthUserId(String authUserId) {
-    if (!personRepository.existsByAuthUserId(authUserId)) {
-      throw new ResourceNotFoundException("Person not found with authUserId: " + authUserId);
-    }
+    PersonDocument person =
+        personRepository
+            .findByAuthUserId(authUserId)
+            .orElseThrow(
+                () ->
+                    new ResourceNotFoundException(
+                        "Person not found with authUserId: " + authUserId));
+    assertScopeAccess(person, "delete", false);
     personRepository.deleteByAuthUserId(authUserId);
   }
 
@@ -449,6 +591,7 @@ public class PersonService {
         personRepository
             .findById(personId)
             .orElseThrow(() -> new ResourceNotFoundException("Person not found: " + personId));
+    assertScopeAccess(person, "delete", false);
 
     if (!(person instanceof InterestedClientDocument client)) {
       throw new IllegalArgumentException("Solo se puede dar de baja a clientes interesados");
@@ -481,9 +624,70 @@ public class PersonService {
   }
 
   public List<PersonResponse> findClientesInactivos(java.time.LocalDate fechaLimite) {
+    ScopeType scope = permissionEvaluatorService.getScope("users", "read");
+    if (scope == ScopeType.NONE) {
+      throw new AccessDeniedException("No tiene permisos para consultar clientes inactivos");
+    }
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
     return personRepository.findClientesInactivosDespuesDe(fechaLimite).stream()
+        .filter(p -> matchesReadScope(p, scope, currentUserId))
         .map(this::mapToResponse)
         .collect(java.util.stream.Collectors.toList());
+  }
+
+  private void assertCreateScope(String assignedAgentId) {
+    ScopeType scope = permissionEvaluatorService.getScope("users", "create");
+    if (scope == ScopeType.ANY) {
+      return;
+    }
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    if (scope == ScopeType.ASSIGNED
+        && currentUserId != null
+        && currentUserId.equals(assignedAgentId)) {
+      return;
+    }
+    throw new AccessDeniedException("No tiene permisos para crear este usuario");
+  }
+
+  private void assertScopeAccess(PersonDocument person, String action, boolean allowSelf) {
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    boolean isSelf =
+        currentUserId != null
+            && (currentUserId.equals(person.getAuthUserId())
+                || currentUserId.equals(person.getId()));
+    if (allowSelf && isSelf) {
+      return;
+    }
+
+    ScopeType scope = permissionEvaluatorService.getScope("users", action);
+    if (scope == ScopeType.ANY) {
+      return;
+    }
+    if (scope == ScopeType.ASSIGNED
+        && currentUserId != null
+        && currentUserId.equals(person.getAssignedAgentId())) {
+      return;
+    }
+    throw new AccessDeniedException(
+        "No tiene permisos suficientes para ejecutar '" + action + "' sobre este usuario");
+  }
+
+  private boolean matchesReadScope(PersonDocument person, ScopeType scope, String currentUserId) {
+    if (scope == ScopeType.ANY) {
+      return true;
+    }
+    if (currentUserId == null) {
+      return false;
+    }
+    boolean isSelf =
+        currentUserId.equals(person.getAuthUserId()) || currentUserId.equals(person.getId());
+    if (scope == ScopeType.ASSIGNED) {
+      return isSelf || currentUserId.equals(person.getAssignedAgentId());
+    }
+    if (scope == ScopeType.OWN || scope == ScopeType.MATCHED) {
+      return isSelf;
+    }
+    return false;
   }
 
   public List<PersonResponse> getClientsForAgent(String agentId) {

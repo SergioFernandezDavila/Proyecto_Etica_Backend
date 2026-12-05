@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,7 +46,7 @@ public class PersonController {
   private final ResponseFactory responseFactory;
 
   @PostMapping
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<PersonResponse>> create(
       @RequestBody @Valid CreatePersonRequest request) {
     PersonResponse data = adminProfileService.createAdminProfile(request);
@@ -54,7 +55,7 @@ public class PersonController {
   }
 
   @PostMapping("/employees")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<PersonResponse>> createEmployee(
       @RequestBody @Valid CreateEmployeeRequest request) {
     PersonResponse data = employeeProfileService.createEmployeeProfile(request);
@@ -63,7 +64,7 @@ public class PersonController {
   }
 
   @PostMapping("/owners")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<PersonResponse>> createOwner(
       @RequestBody @Valid CreateOwnerRequest request) {
     PersonResponse data = ownerProfileService.createOwnerProfile(request);
@@ -72,7 +73,7 @@ public class PersonController {
   }
 
   @PostMapping("/clients-interested")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<PersonResponse>> createInterestedClient(
       @RequestBody @Valid CreateInterestedClientRequest request) {
     PersonResponse data = interestedClientProfileService.createInterestedClientProfile(request);
@@ -81,7 +82,7 @@ public class PersonController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<List<PersonResponse>>> findAll(
       @RequestParam(required = false) String type,
       @RequestParam(required = false) Boolean activo,
@@ -92,15 +93,14 @@ public class PersonController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'read') or #id == authentication.name")
   public ResponseEntity<ApiResponse<PersonResponse>> findById(@PathVariable String id) {
     PersonResponse data = personService.findById(id);
     return ResponseEntity.ok(responseFactory.success("Person retrieved successfully", data));
   }
 
   @GetMapping("/by-auth/{authUserId}")
-  @PreAuthorize(
-      "hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM') or #authUserId == authentication.name")
+  @PreAuthorize("@perm.has('users', 'read') or #authUserId == authentication.name")
   public ResponseEntity<ApiResponse<PersonResponse>> findByAuthUserId(
       @PathVariable String authUserId) {
     PersonResponse data = personService.findByAuthUserId(authUserId);
@@ -108,64 +108,83 @@ public class PersonController {
   }
 
   @GetMapping("/by-taxId/{taxId}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<PersonResponse>> findByTaxId(@PathVariable String taxId) {
     PersonResponse data = personService.findPersonByTaxId(taxId);
     return ResponseEntity.ok(responseFactory.success("Person retrieved successfully", data));
   }
 
-  @PutMapping("/{id}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM') or #id == authentication.name")
+  @RequestMapping(
+      value = "/{id}",
+      method = {RequestMethod.PUT, RequestMethod.PATCH})
+  @PreAuthorize("@perm.has('users', 'update') or #id == authentication.name")
   public ResponseEntity<ApiResponse<PersonResponse>> update(
       @PathVariable String id, @RequestBody UpdatePersonRequest request) {
     PersonResponse data = personService.update(id, request);
     return ResponseEntity.ok(responseFactory.success("Person updated successfully", data));
   }
 
-  @PutMapping("/by-auth/{authUserId}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM') or #authUserId == authentication.name")
+  @RequestMapping(
+      value = "/by-auth/{authUserId}",
+      method = {RequestMethod.PUT, RequestMethod.PATCH})
+  @PreAuthorize("@perm.has('users', 'update') or #authUserId == authentication.name")
   public ResponseEntity<ApiResponse<PersonResponse>> updateByAuthUserId(
       @PathVariable String authUserId, @RequestBody UpdatePersonRequest request) {
     PersonResponse data = personService.updateByAuthUserId(authUserId, request);
     return ResponseEntity.ok(responseFactory.success("Person updated successfully", data));
   }
 
-  @PostMapping("/{id}/assign-role")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM')")
+  @RequestMapping(
+      value = {"/{id}/assign-role", "/{id}/roles"},
+      method = {RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH})
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<PersonResponse>> assignRoles(
       @PathVariable String id,
       @RequestBody List<String> roleIds,
-      @RequestParam(defaultValue = "false") boolean isCustom) {
-    PersonResponse data = personService.assignRoles(id, roleIds, isCustom);
+      @RequestParam(defaultValue = "false") boolean isCustom,
+      @RequestHeader(value = "X-Role-Sync-Source", required = false) String syncSource,
+      @RequestHeader(value = "X-Service-Name", required = false) String serviceName) {
+    boolean syncWithIdentity =
+        !"identity-service".equalsIgnoreCase(syncSource)
+            && !"identity-service".equalsIgnoreCase(serviceName);
+    PersonResponse data = personService.assignRoles(id, roleIds, isCustom, syncWithIdentity);
     return ResponseEntity.ok(responseFactory.success("Roles assigned successfully", data));
   }
 
-  @PutMapping("/by-auth/{authUserId}/roles")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM')")
+  @RequestMapping(
+      value = "/by-auth/{authUserId}/roles",
+      method = {RequestMethod.PUT, RequestMethod.PATCH})
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<PersonResponse>> assignRolesByAuthUserId(
       @PathVariable String authUserId,
       @RequestBody List<String> roleIds,
-      @RequestParam(defaultValue = "false") boolean isCustom) {
-    PersonResponse data = personService.assignRolesByAuthUserId(authUserId, roleIds, isCustom);
+      @RequestParam(defaultValue = "false") boolean isCustom,
+      @RequestHeader(value = "X-Role-Sync-Source", required = false) String syncSource,
+      @RequestHeader(value = "X-Service-Name", required = false) String serviceName) {
+    boolean syncWithIdentity =
+        !"identity-service".equalsIgnoreCase(syncSource)
+            && !"identity-service".equalsIgnoreCase(serviceName);
+    PersonResponse data =
+        personService.assignRolesByAuthUserId(authUserId, roleIds, isCustom, syncWithIdentity);
     return ResponseEntity.ok(responseFactory.success("Roles assigned successfully", data));
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'delete')")
   public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
     personService.deleteById(id);
     return ResponseEntity.status(204).body(responseFactory.deleted("Person deleted successfully"));
   }
 
   @DeleteMapping("/by-auth/{authUserId}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'delete')")
   public ResponseEntity<ApiResponse<Void>> deleteByAuthUserId(@PathVariable String authUserId) {
     personService.deleteByAuthUserId(authUserId);
     return ResponseEntity.status(204).body(responseFactory.deleted("Person deleted successfully"));
   }
 
   @GetMapping("/agents/clients")
-  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<List<PersonResponse>>> getClientsForAgent(
       HttpServletRequest request) {
     String agentId = request.getHeader("X-Auth-User-Id");
@@ -177,7 +196,7 @@ public class PersonController {
   }
 
   @GetMapping("/agents/owners")
-  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<List<PersonResponse>>> getOwnersForAgent(
       HttpServletRequest request) {
     String agentId = request.getHeader("X-Auth-User-Id");
@@ -189,7 +208,7 @@ public class PersonController {
   }
 
   @PostMapping("/agents/clients")
-  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
+  @PreAuthorize("@perm.has('users', 'create')")
   public ResponseEntity<ApiResponse<PersonResponse>> createClientForAgent(
       HttpServletRequest request, @RequestBody @Valid CreateInterestedClientRequest clientRequest) {
     String agentId = request.getHeader("X-Auth-User-Id");
@@ -202,7 +221,7 @@ public class PersonController {
   }
 
   @PutMapping("/agents/clients/{clientId}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'AGENT')")
+  @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<PersonResponse>> updateClientForAgent(
       HttpServletRequest request,
       @PathVariable String clientId,
@@ -216,7 +235,7 @@ public class PersonController {
   }
 
   @PutMapping("/{id}/deactivate")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'delete')")
   public ResponseEntity<ApiResponse<PersonResponse>> darDeBaja(
       @PathVariable String id,
       @RequestParam String motivo,
@@ -226,7 +245,7 @@ public class PersonController {
   }
 
   @GetMapping("/inactivos")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT', 'SYSTEM')")
+  @PreAuthorize("@perm.has('users', 'read')")
   public ResponseEntity<ApiResponse<List<PersonResponse>>> findInactivos(
       @RequestParam(defaultValue = "90") int diasSinActividad) {
     java.time.LocalDate fechaLimite = java.time.LocalDate.now().minusDays(diasSinActividad);

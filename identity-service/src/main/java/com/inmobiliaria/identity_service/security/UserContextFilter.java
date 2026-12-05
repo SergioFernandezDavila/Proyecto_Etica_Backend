@@ -24,6 +24,7 @@ public class UserContextFilter extends OncePerRequestFilter {
 
     String userId = request.getHeader("X-Auth-User-Id");
     String rolesHeader = request.getHeader("X-Auth-Roles");
+    boolean internalCall = "true".equalsIgnoreCase(request.getHeader("X-Internal-Call"));
 
     if (userId != null && !userId.isBlank()) {
 
@@ -35,22 +36,25 @@ public class UserContextFilter extends OncePerRequestFilter {
         if (!cleanRoles.isEmpty()) {
           authorities =
               Arrays.stream(cleanRoles.split(","))
+                  .map(String::trim)
                   .filter(role -> !role.isEmpty())
-                  .map(
-                      role -> {
-                        String finalRole = role.toUpperCase();
-                        if (!finalRole.startsWith("ROLE_")) {
-                          finalRole = "ROLE_" + finalRole;
-                        }
-                        return new SimpleGrantedAuthority(finalRole);
-                      })
+                  .map(String::toUpperCase)
+                  .map(role -> role.startsWith("ROLE_") ? role.substring(5) : role)
+                  .filter(role -> !role.isEmpty())
+                  .distinct()
+                  .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                   .collect(Collectors.toList());
         }
       }
 
       UsernamePasswordAuthenticationToken authentication =
-          new UsernamePasswordAuthenticationToken(userId, null, authorities);
+          new UsernamePasswordAuthenticationToken(userId.trim(), null, authorities);
 
+      SecurityContextHolder.getContext().setAuthentication(authentication);
+    } else if (internalCall) {
+      UsernamePasswordAuthenticationToken authentication =
+          new UsernamePasswordAuthenticationToken(
+              "SYSTEM", null, List.of(new SimpleGrantedAuthority("ROLE_SYSTEM")));
       SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 

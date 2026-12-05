@@ -2,6 +2,8 @@ package com.inmobiliaria.identity_service.service;
 
 import com.inmobiliaria.identity_service.client.NotificationClient;
 import com.inmobiliaria.identity_service.client.UserServiceClient;
+import com.inmobiliaria.identity_service.client.dto.CreatePersonRequest;
+import com.inmobiliaria.identity_service.client.dto.PersonType;
 import com.inmobiliaria.identity_service.domain.AuditLog;
 import com.inmobiliaria.identity_service.domain.UserDocument;
 import com.inmobiliaria.identity_service.domain.UserSession;
@@ -9,12 +11,15 @@ import com.inmobiliaria.identity_service.domain.UserStatus;
 import com.inmobiliaria.identity_service.domain.UserType;
 import com.inmobiliaria.identity_service.dto.request.ChangePasswordRequest;
 import com.inmobiliaria.identity_service.dto.request.LoginRequest;
+import com.inmobiliaria.identity_service.dto.request.RegisterRequest;
 import com.inmobiliaria.identity_service.dto.request.ResendTempPasswordRequest;
 import com.inmobiliaria.identity_service.dto.request.TwoFactorLoginRequest;
 import com.inmobiliaria.identity_service.dto.response.AuthResponse;
 import com.inmobiliaria.identity_service.dto.response.PasswordStatusResponse;
 import com.inmobiliaria.identity_service.dto.response.TwoFactorSetupResponse;
+import com.inmobiliaria.identity_service.dto.response.UserResponse;
 import com.inmobiliaria.identity_service.exception.EmailSendException;
+import com.inmobiliaria.identity_service.exception.ResourceAlreadyExistsException;
 import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
 import com.inmobiliaria.identity_service.exception.TemporaryPasswordExpiredException;
 import com.inmobiliaria.identity_service.exception.UnauthorizedException;
@@ -27,6 +32,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +47,7 @@ public class AuthService {
   private static final int MAX_FAILED_ATTEMPTS = 3;
   private static final long PASSWORD_LIFETIME_DAYS = 90;
   private static final long PASSWORD_EXPIRY_WARNING_DAYS = 15;
+  private static final String DEFAULT_CLIENT_ROLE_ID = "rol_interested_client";
 
   private final UserService userService;
   private final BCryptPasswordEncoder passwordEncoder;
@@ -52,6 +59,8 @@ public class AuthService {
   private final PasswordPolicyValidator passwordPolicyValidator;
   private final AuditService auditService;
   private final UserSessionRepository userSessionRepository;
+  private final ReCaptchaService reCaptchaService;
+  private final SequenceGeneratorService sequenceGeneratorService;
 
   @Auditable(action = "USER_LOGIN", description = "User logged in")
   public AuthResponse login(LoginRequest request) {
@@ -561,5 +570,129 @@ public class AuthService {
         expired,
         Boolean.TRUE.equals(user.getTemporaryPassword()),
         Boolean.TRUE.equals(user.getMustChangePassword()));
+  }
+
+  /**
+   * Public self-registration for interested clients. Forces INTERESTED_CLIENT and
+   * rol_interested_client to prevent privilege escalation.
+   */
+  @Auditable(action = "USER_REGISTER", description = "Public client self-registration")
+  public UserResponse register(RegisterRequest request) {
+    reCaptchaService.verify(request.recaptchaToken());
+
+    String normalizedEmail = request.email().trim().toLowerCase();
+    String firstName = request.firstName().trim();
+    String lastName = request.lastName().trim();
+
+    UserDocument policyCandidate =
+        UserDocument.builder()
+            .firstName(firstName)
+            .lastName(lastName)
+            .emailNormalized(normalizedEmail)
+            .build();
+    passwordPolicyValidator.validate(request.password(), policyCandidate);
+
+    if (userService.existsByEmailNormalized(normalizedEmail)) {
+      throw new ResourceAlreadyExistsException(
+          "Ya existe una cuenta registrada con el correo: " + normalizedEmail);
+    }
+
+    UserDocument savedUser =
+        createClientIdentityUser(request, normalizedEmail, firstName, lastName);
+    createClientProfileOrRollback(savedUser, request);
+    sendWelcomeNotificationSafely(savedUser);
+
+    return userService.toResponse(savedUser);
+  }
+
+  private UserDocument createClientIdentityUser(
+      RegisterRequest request, String normalizedEmail, String firstName, String lastName) {
+    Instant now = Instant.now();
+    String passwordHash = passwordEncoder.encode(request.password());
+    String standardUserId =
+        sequenceGeneratorService.generateUserId(UserType.INTERESTED_CLIENT, false);
+
+    UserDocument document =
+        UserDocument.builder()
+            .id(standardUserId)
+            .firstName(firstName)
+            .lastName(lastName)
+            .fullName(firstName + " " + lastName)
+            .email(request.email().trim())
+            .emailNormalized(normalizedEmail)
+            .passwordHash(passwordHash)
+            .userType(UserType.INTERESTED_CLIENT)
+            .status(UserStatus.ACTIVE)
+            .temporaryPassword(false)
+            .mustChangePassword(false)
+            .passwordChangedAt(now)
+            .passwordExpiresAt(now.plus(PASSWORD_LIFETIME_DAYS, ChronoUnit.DAYS))
+            .mfaEnabled(false)
+            .failedLoginAttempts(0)
+            .previousPasswordHashes(new ArrayList<>(List.of(passwordHash)))
+            .primaryRoleIds(List.of(DEFAULT_CLIENT_ROLE_ID))
+            .metadata(Map.of("createdVia", "self_registration"))
+            .build();
+
+    document.setCreatedAt(now);
+    document.setUpdatedAt(now);
+    document.setCreatedBy("self_registration");
+    return userService.save(document);
+  }
+
+  private void createClientProfileOrRollback(UserDocument savedUser, RegisterRequest request) {
+    try {
+      userServiceClient.createPersonInternal(
+          "true",
+          new CreatePersonRequest(
+              savedUser.getId(),
+              savedUser.getFirstName(),
+              savedUser.getLastName(),
+              request.birthDate(),
+              request.phone().trim(),
+              savedUser.getEmail(),
+              PersonType.INTERESTED_CLIENT,
+              List.of(DEFAULT_CLIENT_ROLE_ID),
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null));
+    } catch (Exception ex) {
+      log.error(
+          "Failed to create profile in user-service during self-registration, rolling back auth user {}: {}",
+          savedUser.getId(),
+          ex.getMessage());
+      userService.deleteById(savedUser.getId());
+      throw ex;
+    }
+  }
+
+  private void sendWelcomeNotificationSafely(UserDocument savedUser) {
+    try {
+      notificationClient.sendNotification(
+          NotificationClient.GenericNotificationRequest.builder()
+              .recipientId(savedUser.getEmailNormalized())
+              .type("WELCOME_REGISTRATION")
+              .subject("Bienvenido a TD Inmobiliaria")
+              .content(
+                  "Hola "
+                      + savedUser.getFirstName()
+                      + ", tu cuenta ha sido registrada exitosamente.")
+              .channel("EMAIL")
+              .build());
+    } catch (Exception ex) {
+      log.warn(
+          "Could not send welcome email for registered user {}: {}",
+          savedUser.getId(),
+          ex.getMessage());
+    }
   }
 }

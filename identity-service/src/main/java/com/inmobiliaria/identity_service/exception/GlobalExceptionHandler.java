@@ -95,6 +95,14 @@ public class GlobalExceptionHandler {
         .body(responseFactory.forbidden("No tiene permisos para realizar esta acción"));
   }
 
+  @ExceptionHandler(feign.FeignException.class)
+  public ResponseEntity<ApiResponse<Void>> handleFeignException(feign.FeignException ex) {
+    log.error("Downstream service error: Status {}, Body {}", ex.status(), ex.contentUTF8());
+    HttpStatus status = HttpStatus.valueOf(ex.status() <= 0 ? 500 : ex.status());
+    return ResponseEntity.status(status)
+        .body(responseFactory.error("Error communicating with downstream service"));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Void>> handleGeneral(Exception ex) {
     log.error("Unhandled exception: ", ex);

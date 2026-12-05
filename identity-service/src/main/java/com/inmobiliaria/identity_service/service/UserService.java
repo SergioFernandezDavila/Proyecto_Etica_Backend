@@ -12,6 +12,7 @@ import com.inmobiliaria.identity_service.domain.UserType;
 import com.inmobiliaria.identity_service.dto.request.AssignRoleRequest;
 import com.inmobiliaria.identity_service.dto.request.CreateUserRequest;
 import com.inmobiliaria.identity_service.dto.request.UpdateUserRequest;
+import com.inmobiliaria.identity_service.dto.response.ExternalRoleResponse;
 import com.inmobiliaria.identity_service.dto.response.UserResponse;
 import com.inmobiliaria.identity_service.exception.ResourceAlreadyExistsException;
 import com.inmobiliaria.identity_service.exception.ResourceNotFoundException;
@@ -19,6 +20,8 @@ import com.inmobiliaria.identity_service.exception.UnauthorizedException;
 import com.inmobiliaria.identity_service.repository.UserRepository;
 import com.inmobiliaria.identity_service.security.Auditable;
 import com.inmobiliaria.identity_service.security.PasswordPolicyValidator;
+import com.inmobiliaria.identity_service.security.PermissionEvaluatorService;
+import com.inmobiliaria.identity_service.security.ScopeType;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -28,7 +31,9 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -48,16 +53,23 @@ public class UserService {
   private final PasswordPolicyValidator passwordPolicyValidator;
   private final AuditService auditService;
   private final SequenceGeneratorService sequenceGeneratorService;
+  private final PermissionEvaluatorService permissionEvaluatorService;
 
   @Auditable(action = "USER_CREATE", description = "New user created")
   public UserResponse create(CreateUserRequest request) {
+    assertCreateScope(request.assignedAgentId());
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    String currentUserId = auth.getName();
+    String currentUserId = auth != null ? auth.getName() : null;
     List<String> currentRoles =
-        auth.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
-            .map(role -> role.replace("ROLE_", ""))
-            .toList();
+        auth != null
+            ? auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(role -> role.startsWith("ROLE_") ? role.substring(5) : role)
+                .toList()
+            : List.of();
+
+    List<ExternalRoleResponse> resolvedRoles =
+        roleClientService.resolveAndValidateRoles(request.roleIds());
 
     boolean isAdminOrOsi = currentRoles.contains("ADMIN") || currentRoles.contains("OSI");
     if (currentRoles.contains("AGENT") && !isAdminOrOsi) {
@@ -69,8 +81,12 @@ public class UserService {
         throw new UnauthorizedException("You can only assign clients to yourself");
       }
       boolean invalidRoleForAgent =
-          request.roleIds().stream()
-              .anyMatch(r -> !"rol_interested_client".equals(r) && !"rol_owner".equals(r));
+          resolvedRoles.stream()
+              .map(ExternalRoleResponse::code)
+              .anyMatch(
+                  code ->
+                      !"INTERESTED_CLIENT".equalsIgnoreCase(code)
+                          && !"OWNER".equalsIgnoreCase(code));
       if (invalidRoleForAgent) {
         throw new UnauthorizedException(
             "Prevención de escalación de privilegios: Un agente solo puede asignar roles de cliente o propietario.");
@@ -78,8 +94,9 @@ public class UserService {
     }
 
     if (!isAdminOrOsi
-        && request.roleIds().stream()
-            .anyMatch(r -> "rol_admin".equalsIgnoreCase(r) || "rol_osi".equalsIgnoreCase(r))) {
+        && resolvedRoles.stream()
+            .map(ExternalRoleResponse::code)
+            .anyMatch(code -> "ADMIN".equalsIgnoreCase(code) || "OSI".equalsIgnoreCase(code))) {
       throw new UnauthorizedException(
           "Prevención de escalación de privilegios: No tiene autorización para asignar roles administrativos.");
     }
@@ -129,11 +146,12 @@ public class UserService {
         // Si es "Not Found", el flujo continúa y el usuario se crea.
       }
     }
-    roleClientService.validateRoleIdsExist(request.roleIds());
+    List<String> canonicalRoleIds =
+        resolvedRoles.stream().map(ExternalRoleResponse::id).distinct().toList();
 
     String temporaryPassword = passwordPolicyValidator.generateCompliantPassword();
 
-    boolean isOsi = request.roleIds() != null && request.roleIds().contains("rol_osi");
+    boolean isOsi = resolvedRoles.stream().anyMatch(r -> "OSI".equalsIgnoreCase(r.code()));
     String standardUserId = sequenceGeneratorService.generateUserId(request.userType(), isOsi);
 
     UserDocument document =
@@ -154,7 +172,7 @@ public class UserService {
             .mfaEnabled(false)
             .failedLoginAttempts(0)
             .previousPasswordHashes(new ArrayList<>())
-            .primaryRoleIds(request.roleIds())
+            .primaryRoleIds(canonicalRoleIds)
             .assignedAgentId(request.assignedAgentId())
             .metadata(Map.of("createdVia", "admin_panel"))
             .build();
@@ -190,7 +208,12 @@ public class UserService {
               request.preferredRooms()));
       log.info("Profile created in user-service for authUserId: {}", savedDocument.getId());
     } catch (Exception e) {
-      log.error("Failed to propagate profile creation to user-service: {}", e.getMessage());
+      log.error(
+          "Failed to propagate profile creation to user-service, rolling back auth user {}: {}",
+          savedDocument.getId(),
+          e.getMessage());
+      userRepository.deleteById(savedDocument.getId());
+      throw e;
     }
 
     if (Boolean.TRUE.equals(request.sendTemporaryCredentials())) {
@@ -206,6 +229,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", true);
 
     boolean identityUpdated = false;
 
@@ -268,6 +292,10 @@ public class UserService {
       }
     }
 
+    if (request.roleIds() != null) {
+      return assignRole(id, new AssignRoleRequest(request.roleIds()), true);
+    }
+
     return toResponse(user);
   }
 
@@ -277,6 +305,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "delete", false);
 
     user.setStatus(UserStatus.INACTIVE);
     user.setUpdatedAt(Instant.now());
@@ -291,6 +320,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", false);
 
     user.setStatus(UserStatus.ACTIVE);
     user.setUpdatedAt(Instant.now());
@@ -301,9 +331,11 @@ public class UserService {
 
   @Auditable(action = "USER_DELETE", description = "User permanently deleted")
   public void delete(String id) {
-    if (!userRepository.existsById(id)) {
-      throw new ResourceNotFoundException("User not found: " + id);
-    }
+    UserDocument user =
+        userRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "delete", false);
 
     try {
       userServiceClient.deleteByAuthUserId(id);
@@ -318,6 +350,12 @@ public class UserService {
 
   @Auditable(action = "USER_ROLE_ASSIGN", description = "User roles assigned/updated")
   public UserResponse assignRole(String userId, AssignRoleRequest request) {
+    return assignRole(userId, request, true);
+  }
+
+  @Auditable(action = "USER_ROLE_ASSIGN", description = "User roles assigned/updated")
+  public UserResponse assignRole(
+      String userId, AssignRoleRequest request, boolean syncWithUserService) {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     String currentUserId = (auth != null) ? auth.getName() : null;
     if (currentUserId != null && currentUserId.equals(userId)) {
@@ -325,17 +363,23 @@ public class UserService {
           "Regla de seguridad: Un usuario no puede auto-asignarse o modificar sus propios roles.");
     }
 
+    List<ExternalRoleResponse> resolvedRoles =
+        roleClientService.resolveAndValidateRoles(request.roleIds());
+    List<String> canonicalRoleIds =
+        resolvedRoles.stream().map(ExternalRoleResponse::id).distinct().toList();
+
     List<String> callerRoles =
         auth != null
             ? auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .map(r -> r.replace("ROLE_", ""))
+                .map(r -> r.startsWith("ROLE_") ? r.substring(5) : r)
                 .toList()
             : List.of();
     boolean isAdminOrOsi = callerRoles.contains("ADMIN") || callerRoles.contains("OSI");
     if (!isAdminOrOsi
-        && request.roleIds().stream()
-            .anyMatch(r -> "rol_admin".equalsIgnoreCase(r) || "rol_osi".equalsIgnoreCase(r))) {
+        && resolvedRoles.stream()
+            .map(ExternalRoleResponse::code)
+            .anyMatch(code -> "ADMIN".equalsIgnoreCase(code) || "OSI".equalsIgnoreCase(code))) {
       throw new UnauthorizedException(
           "Prevención de escalación de privilegios: Solo ADMIN u OSI pueden asignar roles administrativos.");
     }
@@ -344,20 +388,25 @@ public class UserService {
         userRepository
             .findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+    assertScopeAccess(user, "update", false);
 
-    roleClientService.validateRoleIdsExist(request.roleIds());
-    user.setPrimaryRoleIds(request.roleIds());
+    user.setPrimaryRoleIds(canonicalRoleIds);
     user.setUpdatedAt(Instant.now());
     UserDocument saved = userRepository.save(user);
 
-    try {
-      userServiceClient.updateRolesByAuthUserId(userId, request.roleIds());
-      log.info("Roles synchronized with user-service for authUserId: {}", userId);
-    } catch (Exception e) {
-      log.error(
-          "CRITICAL: Failed to sync role assignment with user-service for authUserId {}: {}",
-          userId,
-          e.getMessage());
+    if (syncWithUserService) {
+      try {
+        userServiceClient.updateRolesByAuthUserId(userId, canonicalRoleIds, "identity-service");
+        log.info("Roles synchronized with user-service for authUserId: {}", userId);
+      } catch (feign.FeignException.NotFound e) {
+        log.warn(
+            "No person profile found in user-service for authUserId {} during role sync", userId);
+      } catch (Exception e) {
+        log.error(
+            "CRITICAL: Failed to sync role assignment with user-service for authUserId {}: {}",
+            userId,
+            e.getMessage());
+      }
     }
 
     try {
@@ -370,7 +419,7 @@ public class UserService {
                   "Hola "
                       + saved.getFullName()
                       + ", se han modificado los roles asignados a tu cuenta ("
-                      + String.join(", ", request.roleIds())
+                      + String.join(", ", canonicalRoleIds)
                       + "). Si no reconoces este cambio, contacta al Oficial de Seguridad (OSI).")
               .channel("EMAIL")
               .build());
@@ -389,6 +438,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", false);
 
     user.setStatus(UserStatus.LOCKED);
     user.setUpdatedAt(Instant.now());
@@ -416,6 +466,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", false);
 
     user.setStatus(UserStatus.ACTIVE);
     user.setFailedLoginAttempts(0);
@@ -441,6 +492,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", false);
 
     String temporaryPassword = passwordPolicyValidator.generateCompliantPassword();
 
@@ -500,6 +552,7 @@ public class UserService {
         userRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "update", false);
 
     user.setMfaEnabled(enabled);
     user.setUpdatedAt(Instant.now());
@@ -533,16 +586,90 @@ public class UserService {
   }
 
   public Page<UserResponse> findAll(UserStatus status, String query, Pageable pageable) {
+    ScopeType scope = permissionEvaluatorService.getScope("users", "read");
+    if (scope == ScopeType.NONE) {
+      throw new AccessDeniedException("No tiene permisos para listar usuarios");
+    }
+
     String safeQuery =
         (query != null && !query.isBlank()) ? java.util.regex.Pattern.quote(query.trim()) : "";
-    return userRepository.findAllFiltered(status, safeQuery, pageable).map(this::toResponse);
+    if (scope == ScopeType.ANY) {
+      return userRepository.findAllFiltered(status, safeQuery, pageable).map(this::toResponse);
+    }
+
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    List<UserResponse> filtered =
+        userRepository.findAllFiltered(status, safeQuery, Pageable.unpaged()).stream()
+            .filter(u -> matchesReadScope(u, scope, currentUserId))
+            .map(this::toResponse)
+            .toList();
+
+    int start = (int) pageable.getOffset();
+    int end = Math.min(start + pageable.getPageSize(), filtered.size());
+    if (start > filtered.size()) {
+      return new PageImpl<>(List.of(), pageable, filtered.size());
+    }
+    return new PageImpl<>(filtered.subList(start, end), pageable, filtered.size());
   }
 
   public UserResponse findById(String id) {
-    return userRepository
-        .findById(id)
-        .map(this::toResponse)
-        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    UserDocument user =
+        userRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+    assertScopeAccess(user, "read", true);
+    return toResponse(user);
+  }
+
+  private void assertCreateScope(String assignedAgentId) {
+    ScopeType scope = permissionEvaluatorService.getScope("users", "create");
+    if (scope == ScopeType.ANY) {
+      return;
+    }
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    if (scope == ScopeType.ASSIGNED
+        && currentUserId != null
+        && currentUserId.equals(assignedAgentId)) {
+      return;
+    }
+    throw new AccessDeniedException("No tiene permisos para crear este usuario");
+  }
+
+  private void assertScopeAccess(UserDocument user, String action, boolean allowSelf) {
+    String currentUserId = permissionEvaluatorService.getCurrentUserId();
+    boolean isSelf = currentUserId != null && currentUserId.equals(user.getId());
+    if (allowSelf && isSelf) {
+      return;
+    }
+
+    ScopeType scope = permissionEvaluatorService.getScope("users", action);
+    if (scope == ScopeType.ANY) {
+      return;
+    }
+    if (scope == ScopeType.ASSIGNED
+        && currentUserId != null
+        && currentUserId.equals(user.getAssignedAgentId())) {
+      return;
+    }
+    throw new AccessDeniedException(
+        "No tiene permisos suficientes para ejecutar '" + action + "' sobre este usuario");
+  }
+
+  private boolean matchesReadScope(UserDocument user, ScopeType scope, String currentUserId) {
+    if (scope == ScopeType.ANY) {
+      return true;
+    }
+    if (currentUserId == null) {
+      return false;
+    }
+    boolean isSelf = currentUserId.equals(user.getId());
+    if (scope == ScopeType.ASSIGNED) {
+      return isSelf || currentUserId.equals(user.getAssignedAgentId());
+    }
+    if (scope == ScopeType.OWN || scope == ScopeType.MATCHED) {
+      return isSelf;
+    }
+    return false;
   }
 
   public UserDocument findDocumentById(String id) {
@@ -586,7 +713,15 @@ public class UserService {
     };
   }
 
-  private UserResponse toResponse(UserDocument document) {
+  public boolean existsByEmailNormalized(String normalizedEmail) {
+    return userRepository.existsByEmailNormalized(normalizedEmail);
+  }
+
+  public void deleteById(String id) {
+    userRepository.deleteById(id);
+  }
+
+  public UserResponse toResponse(UserDocument document) {
     return new UserResponse(
         document.getId(),
         document.getFirstName(),

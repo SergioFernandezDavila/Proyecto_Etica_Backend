@@ -20,7 +20,7 @@ public class BuscadorController {
   private final ResponseFactory responseFactory;
 
   @PostMapping("/{id}/preferencias")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update') or #id == authentication.name")
   public ResponseEntity<ApiResponse<PersonPreferences>> savePrefs(
       @PathVariable String id, @Valid @RequestBody PersonPreferences prefs) {
     validatePrefs(prefs);
@@ -29,7 +29,7 @@ public class BuscadorController {
   }
 
   @PutMapping("/{id}/preferencias")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN')")
+  @PreAuthorize("@perm.has('users', 'update') or #id == authentication.name")
   public ResponseEntity<ApiResponse<PersonPreferences>> updatePrefs(
       @PathVariable String id, @Valid @RequestBody PersonPreferences prefs) {
     validatePrefs(prefs);
@@ -38,7 +38,7 @@ public class BuscadorController {
   }
 
   @GetMapping("/{id}/preferencias")
-  @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('INTERESTED_CLIENT')")
+  @PreAuthorize("@perm.has('users', 'read') or #id == authentication.name")
   public ResponseEntity<ApiResponse<PersonPreferences>> getPrefs(@PathVariable String id) {
     PersonPreferences prefs = personService.getPreferences(id);
     return ResponseEntity.ok(responseFactory.success("Preferencias obtenidas", prefs));

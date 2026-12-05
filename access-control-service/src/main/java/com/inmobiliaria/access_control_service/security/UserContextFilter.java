@@ -26,10 +26,15 @@ public class UserContextFilter extends OncePerRequestFilter {
     String rolesHeader = request.getHeader("X-Auth-Roles");
 
     if (userId != null && rolesHeader != null && !rolesHeader.isBlank()) {
+      String cleanRoles = rolesHeader.replace("[", "").replace("]", "").replace(" ", "");
       List<SimpleGrantedAuthority> authorities =
-          Arrays.stream(rolesHeader.split(","))
+          Arrays.stream(cleanRoles.split(","))
               .map(String::trim)
               .filter(role -> !role.isEmpty())
+              .map(String::toUpperCase)
+              .map(role -> role.startsWith("ROLE_") ? role.substring(5) : role)
+              .filter(role -> !role.isEmpty())
+              .distinct()
               .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
               .collect(Collectors.toList());
 

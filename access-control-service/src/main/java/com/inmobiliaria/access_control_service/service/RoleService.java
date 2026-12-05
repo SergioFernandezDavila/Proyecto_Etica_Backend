@@ -20,9 +20,12 @@ import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +42,94 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class RoleService {
 
+  private static final Set<String> CRUD_ACTIONS = Set.of("create", "read", "update", "delete");
+
+  /** Canonical non-CRUD action, valid only on the {@code auth} resource (see AGENTS.md). */
+  private static final String AUTH_RESOURCE = "auth";
+
+  private static final String LOGIN_ACTION = "login";
+
+  /**
+   * Core permissions ({@code resource:action}) that reserved roles must never lose or see narrowed.
+   * The rule is relative to the role's current state: a permission the role does not hold today
+   * (e.g. ADMIN without {@code audit} under segregation of duties) is not required.
+   */
+  private static final Map<String, List<String>> PROTECTED_CORE_PERMISSIONS =
+      Map.of(
+          "ADMIN", List.of("users:read", "audit:read"),
+          "OSI", List.of("users:read", "roles:read", "roles:update", "audit:read"));
+
+  private static final List<RoleMatrixResponse.ModuleInfo> MATRIX_MODULES =
+      List.of(
+          new RoleMatrixResponse.ModuleInfo(
+              "users",
+              "Agentes y Usuarios",
+              "Gestión de perfiles, agentes inmobiliarios, propietarios y clientes",
+              "Administración"),
+          new RoleMatrixResponse.ModuleInfo(
+              "roles",
+              "Gestión de Roles y Matriz",
+              "Altas, bajas, modificación de roles y configuración granular de permisos",
+              "Seguridad"),
+          new RoleMatrixResponse.ModuleInfo(
+              "properties",
+              "Propiedades e Inventario",
+              "Fichas técnicas, inventario, precios y estados de inmuebles",
+              "Inmobiliaria"),
+          new RoleMatrixResponse.ModuleInfo(
+              "visits",
+              "Calendario y Visitas",
+              "Agenda, asignación y seguimiento de visitas a inmuebles",
+              "Operaciones"),
+          new RoleMatrixResponse.ModuleInfo(
+              "operations",
+              "Operaciones y Negocios",
+              "Transacciones comerciales de venta, arriendo y reservas",
+              "Operaciones"),
+          new RoleMatrixResponse.ModuleInfo(
+              "contracts",
+              "Contratos Legales",
+              "Generación de borradores, revisión y control de versiones",
+              "Legal"),
+          new RoleMatrixResponse.ModuleInfo(
+              "vehicles",
+              "Gestión Vehicular",
+              "Flota de transporte para visitas y control de kilometraje",
+              "Logística"),
+          new RoleMatrixResponse.ModuleInfo(
+              "audit",
+              "Auditoría del Sistema",
+              "Pistas de auditoría, registro inmutable de acciones y seguridad",
+              "Gobernanza"),
+          new RoleMatrixResponse.ModuleInfo(
+              "reports",
+              "Reportes y Estadísticas",
+              "Métricas gerenciales, rendimiento de agentes y conversión",
+              "Inteligencia"),
+          new RoleMatrixResponse.ModuleInfo(
+              "notifications",
+              "Notificaciones y Alertas",
+              "Alertas en tiempo real y recordatorios de visitas",
+              "Comunicación"));
+
+  private static final List<RoleMatrixResponse.AccessTypeDefinition> ACCESS_TYPE_DEFINITIONS =
+      List.of(
+          new RoleMatrixResponse.AccessTypeDefinition(
+              AccessType.MAC,
+              "MAC (Mandatory Access Control)",
+              "Función / Área general",
+              "Acceso obligatorio determinado por la política central y el área funcional u organigrama general de la organización."),
+          new RoleMatrixResponse.AccessTypeDefinition(
+              AccessType.RBAC,
+              "RBAC (Role-Based Access Control)",
+              "Segregación / Restricción de funciones",
+              "Acceso gobernado estrictamente por el rol asignado, asegurando segregación de funciones operativas y responsabilidades."),
+          new RoleMatrixResponse.AccessTypeDefinition(
+              AccessType.DAC,
+              "DAC (Discretionary Access Control)",
+              "Temporal / Puntual",
+              "Acceso discrecional conferido para una necesidad temporal o puntual, por delegación directa de facultades."));
+
   private final RoleRepository roleRepository;
   private final PermissionCatalogService permissionCatalogService;
 
@@ -51,32 +142,103 @@ public class RoleService {
     return toResponse(findDocumentById(id));
   }
 
+  /**
+   * Resolves active roles matching either their MongoDB ID or their canonical uppercase code
+   * (without ROLE_ prefix). Preserves input order without duplicates.
+   */
   public List<RoleResponse> findByIds(List<String> ids) {
-    return roleRepository.findByIdInAndActiveTrue(ids).stream().map(this::toResponse).toList();
+    return findActiveRolesByIdentifiers(ids).stream().map(this::toResponse).toList();
+  }
+
+  public boolean areRolesValid(List<String> identifiers) {
+    if (identifiers == null || identifiers.isEmpty()) {
+      return false;
+    }
+    List<String> trimmed = new ArrayList<>(identifiers.size());
+    for (String identifier : identifiers) {
+      if (identifier == null || identifier.isBlank()) {
+        return false;
+      }
+      trimmed.add(identifier.trim());
+    }
+
+    List<RoleDocument> matchedRoles = findActiveRolesByIdentifiers(trimmed);
+    Set<String> matchedIds =
+        matchedRoles.stream().map(RoleDocument::getId).collect(Collectors.toSet());
+    Set<String> matchedCodes =
+        matchedRoles.stream()
+            .map(RoleDocument::getCode)
+            .map(RoleService::normalizeRoleCode)
+            .collect(Collectors.toSet());
+
+    return trimmed.stream()
+        .allMatch(
+            input -> matchedIds.contains(input) || matchedCodes.contains(normalizeRoleCode(input)));
   }
 
   public List<PermissionEntry> findPermissionsByRoleCodes(String rolesHeader) {
-    List<PermissionEntry> result = new ArrayList<>();
     if (rolesHeader == null || rolesHeader.isBlank()) {
-      return result;
+      return List.of();
     }
+    Set<String> normalizedCodes = new LinkedHashSet<>();
     String cleaned = rolesHeader.replace("[", "").replace("]", "");
-    for (String code : cleaned.split(",")) {
-      String trimmed = code.trim().toUpperCase();
-      if (trimmed.isEmpty()) {
-        continue;
+    for (String rawCode : cleaned.split(",")) {
+      String normalized = normalizeRoleCode(rawCode);
+      if (!normalized.isEmpty()) {
+        normalizedCodes.add(normalized);
       }
-      roleRepository
-          .findByCode(trimmed)
-          .filter(role -> Boolean.TRUE.equals(role.getActive()))
-          .ifPresent(
-              role -> {
-                if (role.getPermissions() != null) {
-                  result.addAll(role.getPermissions());
-                }
-              });
     }
-    return result;
+    if (normalizedCodes.isEmpty()) {
+      return List.of();
+    }
+
+    List<PermissionEntry> collected = new ArrayList<>();
+    for (RoleDocument role :
+        roleRepository.findByCodeInAndActiveTrue(new ArrayList<>(normalizedCodes))) {
+      if (role.getPermissions() != null) {
+        collected.addAll(role.getPermissions());
+      }
+    }
+    return mergePermissionsKeepingWidestScope(collected);
+  }
+
+  private List<RoleDocument> findActiveRolesByIdentifiers(List<String> identifiers) {
+    if (identifiers == null || identifiers.isEmpty()) {
+      return List.of();
+    }
+    List<String> trimmedIds = new ArrayList<>();
+    List<String> normalizedCodes = new ArrayList<>();
+    for (String raw : identifiers) {
+      if (raw != null && !raw.isBlank()) {
+        String trimmed = raw.trim();
+        trimmedIds.add(trimmed);
+        normalizedCodes.add(normalizeRoleCode(trimmed));
+      }
+    }
+    if (trimmedIds.isEmpty()) {
+      return List.of();
+    }
+
+    Map<String, RoleDocument> byId = new LinkedHashMap<>();
+    roleRepository
+        .findByIdInAndActiveTrue(trimmedIds)
+        .forEach(role -> byId.putIfAbsent(role.getId(), role));
+    roleRepository
+        .findByCodeInAndActiveTrue(normalizedCodes)
+        .forEach(role -> byId.putIfAbsent(role.getId(), role));
+
+    return new ArrayList<>(byId.values());
+  }
+
+  public static String normalizeRoleCode(String rawRole) {
+    if (rawRole == null) {
+      return "";
+    }
+    String normalized = rawRole.trim().toUpperCase();
+    if (normalized.startsWith("ROLE_")) {
+      normalized = normalized.substring(5);
+    }
+    return normalized;
   }
 
   @Auditable(action = "ROLE_CREATE", description = "Creación de nuevo rol en el sistema")
@@ -175,10 +337,16 @@ public class RoleService {
   public RoleResponse assignPermission(String roleId, PermissionRequest request) {
     RoleDocument existing = findDocumentById(roleId);
 
+    String resource = normalizeResource(request.resource());
+    String action = normalizeAndValidateAction(resource, request.action());
+    if (request.scope() == null) {
+      throw new ValidationException("Permission scope is required");
+    }
+
     PermissionEntry newEntry =
         PermissionEntry.builder()
-            .resource(request.resource().trim())
-            .action(request.action().trim())
+            .resource(resource)
+            .action(action)
             .scope(request.scope())
             .accessType(request.accessType() != null ? request.accessType() : AccessType.RBAC)
             .build();
@@ -190,8 +358,10 @@ public class RoleService {
 
     updated.removeIf(
         p ->
-            p.getResource().equalsIgnoreCase(newEntry.getResource())
-                && p.getAction().equalsIgnoreCase(newEntry.getAction()));
+            p.getResource() != null
+                && p.getAction() != null
+                && p.getResource().equalsIgnoreCase(resource)
+                && p.getAction().equalsIgnoreCase(action));
     updated.add(newEntry);
 
     permissionCatalogService.validatePermissionsExist(List.of(newEntry));
@@ -214,6 +384,9 @@ public class RoleService {
       String roleId, String resource, String action, ScopeType scope) {
     RoleDocument existing = findDocumentById(roleId);
 
+    String normalizedResource = normalizeResource(resource);
+    String normalizedAction = normalizeAndValidateAction(normalizedResource, action);
+
     List<PermissionEntry> updated =
         existing.getPermissions() != null
             ? new ArrayList<>(existing.getPermissions())
@@ -222,13 +395,15 @@ public class RoleService {
     boolean removed =
         updated.removeIf(
             p ->
-                p.getResource().equalsIgnoreCase(resource.trim())
-                    && p.getAction().equalsIgnoreCase(action.trim())
+                p.getResource() != null
+                    && p.getAction() != null
+                    && p.getResource().equalsIgnoreCase(normalizedResource)
+                    && p.getAction().equalsIgnoreCase(normalizedAction)
                     && (scope == null || p.getScope() == scope));
 
     if (!removed) {
       throw new ResourceNotFoundException(
-          "Permission not found on role: " + resource + ":" + action);
+          "Permission not found on role: " + normalizedResource + ":" + normalizedAction);
     }
 
     validatePrivilegeEscalation(existing, updated);
@@ -242,79 +417,7 @@ public class RoleService {
 
   @Cacheable("rolesMatrix")
   public RoleMatrixResponse getMatrix() {
-    List<RoleMatrixResponse.ModuleInfo> modules =
-        List.of(
-            new RoleMatrixResponse.ModuleInfo(
-                "users",
-                "Agentes y Usuarios",
-                "Gestión de perfiles, agentes inmobiliarios, propietarios y clientes",
-                "Administración"),
-            new RoleMatrixResponse.ModuleInfo(
-                "roles",
-                "Gestión de Roles y Matriz",
-                "Altas, bajas, modificación de roles y configuración granular de permisos",
-                "Seguridad"),
-            new RoleMatrixResponse.ModuleInfo(
-                "properties",
-                "Propiedades e Inventario",
-                "Fichas técnicas, inventario, precios y estados de inmuebles",
-                "Inmobiliaria"),
-            new RoleMatrixResponse.ModuleInfo(
-                "visits",
-                "Calendario y Visitas",
-                "Agenda, asignación y seguimiento de visitas a inmuebles",
-                "Operaciones"),
-            new RoleMatrixResponse.ModuleInfo(
-                "operations",
-                "Operaciones y Negocios",
-                "Transacciones comerciales de venta, arriendo y reservas",
-                "Operaciones"),
-            new RoleMatrixResponse.ModuleInfo(
-                "contracts",
-                "Contratos Legales",
-                "Generación de borradores, revisión y control de versiones",
-                "Legal"),
-            new RoleMatrixResponse.ModuleInfo(
-                "vehicles",
-                "Gestión Vehicular",
-                "Flota de transporte para visitas y control de kilometraje",
-                "Logística"),
-            new RoleMatrixResponse.ModuleInfo(
-                "audit",
-                "Auditoría del Sistema",
-                "Pistas de auditoría, registro inmutable de acciones y seguridad",
-                "Gobernanza"),
-            new RoleMatrixResponse.ModuleInfo(
-                "reports",
-                "Reportes y Estadísticas",
-                "Métricas gerenciales, rendimiento de agentes y conversión",
-                "Inteligencia"),
-            new RoleMatrixResponse.ModuleInfo(
-                "notifications",
-                "Notificaciones y Alertas",
-                "Alertas en tiempo real y recordatorios de visitas",
-                "Comunicación"));
-
     List<String> availableActions = List.of("create", "read", "update", "delete");
-
-    List<RoleMatrixResponse.AccessTypeDefinition> accessTypes =
-        List.of(
-            new RoleMatrixResponse.AccessTypeDefinition(
-                AccessType.MAC,
-                "MAC (Mandatory Access Control)",
-                "Función / Área general",
-                "Acceso obligatorio determinado por la política central y el área funcional u organigrama general de la organización."),
-            new RoleMatrixResponse.AccessTypeDefinition(
-                AccessType.RBAC,
-                "RBAC (Role-Based Access Control)",
-                "Segregación / Restricción de funciones",
-                "Acceso gobernado estrictamente por el rol asignado, asegurando segregación de funciones operativas y responsabilidades."),
-            new RoleMatrixResponse.AccessTypeDefinition(
-                AccessType.DAC,
-                "DAC (Discretionary Access Control)",
-                "Temporal / Puntual",
-                "Acceso discrecional conferido para una necesidad temporal o puntual, por delegación directa de facultades."));
-
     List<RoleDocument> allRoles = roleRepository.findAll();
     List<RoleMatrixResponse.RoleMatrixRowResponse> rows = new ArrayList<>();
 
@@ -324,7 +427,11 @@ public class RoleService {
       if (role.getPermissions() != null) {
         Map<String, List<PermissionEntry>> groupedByResource = new HashMap<>();
         for (PermissionEntry entry : role.getPermissions()) {
-          groupedByResource.computeIfAbsent(entry.getResource(), k -> new ArrayList<>()).add(entry);
+          if (entry.getResource() != null && !entry.getResource().isBlank()) {
+            groupedByResource
+                .computeIfAbsent(entry.getResource().trim().toLowerCase(), k -> new ArrayList<>())
+                .add(entry);
+          }
         }
 
         for (Map.Entry<String, List<PermissionEntry>> entry : groupedByResource.entrySet()) {
@@ -332,7 +439,12 @@ public class RoleService {
           List<PermissionEntry> entries = entry.getValue();
 
           List<String> actions =
-              entries.stream().map(PermissionEntry::getAction).distinct().toList();
+              entries.stream()
+                  .map(PermissionEntry::getAction)
+                  .filter(a -> a != null && !a.isBlank())
+                  .map(a -> a.trim().toLowerCase())
+                  .distinct()
+                  .toList();
 
           AccessType accessType =
               entries.stream()
@@ -349,7 +461,7 @@ public class RoleService {
               entries.stream()
                   .map(PermissionEntry::getScope)
                   .filter(s -> s != null)
-                  .findFirst()
+                  .max((s1, s2) -> Integer.compare(scopeRank(s1), scopeRank(s2)))
                   .orElse(ScopeType.ANY);
 
           moduleAccessMap.put(
@@ -369,7 +481,7 @@ public class RoleService {
               moduleAccessMap));
     }
 
-    return new RoleMatrixResponse(modules, availableActions, accessTypes, rows);
+    return new RoleMatrixResponse(MATRIX_MODULES, availableActions, ACCESS_TYPE_DEFINITIONS, rows);
   }
 
   @Auditable(
@@ -379,78 +491,105 @@ public class RoleService {
       value = {"roles", "rolesMatrix"},
       allEntries = true)
   public RoleMatrixResponse updateMatrix(RoleMatrixBatchUpdateRequest request) {
+    if (request == null || request.updates() == null || request.updates().isEmpty()) {
+      throw new ValidationException("Matrix updates list cannot be empty");
+    }
+
+    List<RoleDocument> rolesToSave = new ArrayList<>();
+    Instant now = Instant.now();
+
     for (RoleMatrixBatchUpdateRequest.RoleMatrixRowUpdate rowUpdate : request.updates()) {
       RoleDocument role = findDocumentById(rowUpdate.roleId());
-
-      List<PermissionEntry> updatedPermissions = new ArrayList<>();
-      Map<String, Boolean> handledModules = new HashMap<>();
-
-      for (RoleMatrixBatchUpdateRequest.RoleModuleAccessUpdate moduleUpdate : rowUpdate.modules()) {
-        handledModules.put(moduleUpdate.resource(), true);
-
-        if (moduleUpdate.actions() != null) {
-          for (String action : moduleUpdate.actions()) {
-            if (action != null && !action.isBlank()) {
-              String trimmedAction = action.trim();
-              String trimmedResource = moduleUpdate.resource().trim();
-
-              Optional<PermissionEntry> existingPerm =
-                  role.getPermissions() != null
-                      ? role.getPermissions().stream()
-                          .filter(
-                              p ->
-                                  p.getResource().equalsIgnoreCase(trimmedResource)
-                                      && p.getAction().equalsIgnoreCase(trimmedAction))
-                          .findFirst()
-                      : Optional.empty();
-
-              AccessType accessType =
-                  moduleUpdate.accessType() != null
-                      ? moduleUpdate.accessType()
-                      : existingPerm
-                          .map(PermissionEntry::getAccessType)
-                          .orElseGet(
-                              () ->
-                                  "ADMIN".equalsIgnoreCase(role.getCode())
-                                      ? AccessType.MAC
-                                      : AccessType.RBAC);
-
-              ScopeType scope =
-                  moduleUpdate.scope() != null
-                      ? moduleUpdate.scope()
-                      : existingPerm.map(PermissionEntry::getScope).orElse(ScopeType.ANY);
-
-              updatedPermissions.add(
-                  PermissionEntry.builder()
-                      .resource(trimmedResource)
-                      .action(trimmedAction)
-                      .scope(scope)
-                      .accessType(accessType)
-                      .build());
-            }
-          }
-        }
-      }
-
-      // Preserve any permissions outside the modules touched in this update
-      if (role.getPermissions() != null) {
-        for (PermissionEntry existingEntry : role.getPermissions()) {
-          if (!handledModules.containsKey(existingEntry.getResource())) {
-            updatedPermissions.add(existingEntry);
-          }
-        }
-      }
+      List<PermissionEntry> updatedPermissions = buildUpdatedPermissions(role, rowUpdate.modules());
 
       permissionCatalogService.validatePermissionsExist(updatedPermissions);
       validatePrivilegeEscalation(role, updatedPermissions);
 
       role.setPermissions(updatedPermissions);
       role.setVersion(role.getVersion() != null ? role.getVersion() + 1 : 1);
-      role.setUpdatedAt(Instant.now());
-      roleRepository.save(role);
+      role.setUpdatedAt(now);
+      rolesToSave.add(role);
     }
 
+    roleRepository.saveAll(rolesToSave);
     return getMatrix();
+  }
+
+  private List<PermissionEntry> buildUpdatedPermissions(
+      RoleDocument role, List<RoleMatrixBatchUpdateRequest.RoleModuleAccessUpdate> modules) {
+    List<PermissionEntry> rawPermissions = new ArrayList<>();
+    Set<String> handledModules = new LinkedHashSet<>();
+
+    if (modules != null) {
+      for (RoleMatrixBatchUpdateRequest.RoleModuleAccessUpdate moduleUpdate : modules) {
+        String normalizedResource = normalizeResource(moduleUpdate.resource());
+        handledModules.add(normalizedResource);
+
+        if (moduleUpdate.actions() == null) {
+          continue;
+        }
+        for (String action : moduleUpdate.actions()) {
+          String normalizedAction = normalizeAndValidateAction(normalizedResource, action);
+
+          Optional<PermissionEntry> existingPerm =
+              findExistingPermission(role, normalizedResource, normalizedAction);
+
+          AccessType accessType =
+              moduleUpdate.accessType() != null
+                  ? moduleUpdate.accessType()
+                  : existingPerm
+                      .map(PermissionEntry::getAccessType)
+                      .orElseGet(
+                          () ->
+                              "ADMIN".equalsIgnoreCase(role.getCode())
+                                  ? AccessType.MAC
+                                  : AccessType.RBAC);
+
+          ScopeType scope =
+              moduleUpdate.scope() != null
+                  ? moduleUpdate.scope()
+                  : existingPerm.map(PermissionEntry::getScope).orElse(ScopeType.ANY);
+
+          rawPermissions.add(
+              PermissionEntry.builder()
+                  .resource(normalizedResource)
+                  .action(normalizedAction)
+                  .scope(scope)
+                  .accessType(accessType)
+                  .build());
+        }
+      }
+    }
+
+    // Preserve any permissions outside the modules touched in this update
+    if (role.getPermissions() != null) {
+      for (PermissionEntry existingEntry : role.getPermissions()) {
+        if (existingEntry.getResource() == null || existingEntry.getAction() == null) {
+          continue;
+        }
+        String existingResource = existingEntry.getResource().trim().toLowerCase();
+        if (!handledModules.contains(existingResource)) {
+          rawPermissions.add(existingEntry);
+        }
+      }
+    }
+
+    return mergePermissionsKeepingWidestScope(rawPermissions);
+  }
+
+  private Optional<PermissionEntry> findExistingPermission(
+      RoleDocument role, String resource, String action) {
+    if (role.getPermissions() == null) {
+      return Optional.empty();
+    }
+    return role.getPermissions().stream()
+        .filter(
+            p ->
+                p.getResource() != null
+                    && p.getAction() != null
+                    && p.getResource().equalsIgnoreCase(resource)
+                    && p.getAction().equalsIgnoreCase(action))
+        .findFirst();
   }
 
   private void validatePrivilegeEscalation(
@@ -458,62 +597,65 @@ public class RoleService {
     if (newPermissions == null) {
       return;
     }
-
-    // Regla 3: El rol ADMIN no puede ser degradado ni despojado de los permisos centrales
-    if (targetRole != null && "ADMIN".equalsIgnoreCase(targetRole.getCode())) {
-      boolean hasUsersAccess =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "users".equalsIgnoreCase(p.getResource())
-                          && "read".equalsIgnoreCase(p.getAction()));
-      boolean hasAuditAccess =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "audit".equalsIgnoreCase(p.getResource())
-                          && "read".equalsIgnoreCase(p.getAction()));
-
-      if (!hasUsersAccess || !hasAuditAccess) {
-        throw new ValidationException(
-            "Regla de seguridad: El rol ADMIN no puede ser degradado ni despojado de los permisos centrales de seguridad, usuarios y auditoría.");
-      }
-    }
-
-    // Regla 3b: El rol OSI no puede ser degradado ni despojado de users, roles o audit
-    if (targetRole != null && "OSI".equalsIgnoreCase(targetRole.getCode())) {
-      boolean hasUsersAccess =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "users".equalsIgnoreCase(p.getResource())
-                          && "read".equalsIgnoreCase(p.getAction()));
-      boolean hasRolesRead =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "roles".equalsIgnoreCase(p.getResource())
-                          && "read".equalsIgnoreCase(p.getAction()));
-      boolean hasRolesUpdate =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "roles".equalsIgnoreCase(p.getResource())
-                          && "update".equalsIgnoreCase(p.getAction()));
-      boolean hasAuditAccess =
-          newPermissions.stream()
-              .anyMatch(
-                  p ->
-                      "audit".equalsIgnoreCase(p.getResource())
-                          && "read".equalsIgnoreCase(p.getAction()));
-
-      if (!hasUsersAccess || !hasRolesRead || !hasRolesUpdate || !hasAuditAccess) {
-        throw new ValidationException(
-            "Regla de seguridad: El rol OSI no puede ser degradado ni despojado de los permisos centrales de usuarios, roles y auditoría.");
-      }
-    }
-
+    // Regla 3 / 3b: ADMIN y OSI no pueden perder ni reducir sus permisos centrales actuales
+    validateReservedRoleNotDegraded(targetRole, newPermissions);
     // Regla 2: Un administrador solo puede asignar o modificar permisos que él mismo posea
+    validateCallerOwnsGrantedPermissions(newPermissions);
+  }
+
+  /**
+   * Rejects any change that removes a protected core permission currently held by a reserved role
+   * (ADMIN / OSI) or narrows its scope. Permissions the role does not hold today are not demanded,
+   * so editing a role under segregation of duties (e.g. ADMIN without {@code audit}) is allowed.
+   */
+  private void validateReservedRoleNotDegraded(
+      RoleDocument targetRole, List<PermissionEntry> newPermissions) {
+    if (targetRole == null || targetRole.getCode() == null) {
+      return;
+    }
+    String roleCode = targetRole.getCode().trim().toUpperCase();
+    List<String> corePermissions = PROTECTED_CORE_PERMISSIONS.getOrDefault(roleCode, List.of());
+
+    for (String coreKey : corePermissions) {
+      Optional<PermissionEntry> current = findPermissionByKey(targetRole.getPermissions(), coreKey);
+      if (current.isEmpty()) {
+        continue;
+      }
+      Optional<PermissionEntry> requested = findPermissionByKey(newPermissions, coreKey);
+      boolean removed = requested.isEmpty();
+      boolean narrowed =
+          !removed && scopeRank(requested.get().getScope()) < scopeRank(current.get().getScope());
+      if (removed || narrowed) {
+        throw new ValidationException(
+            "Regla de seguridad: El rol "
+                + roleCode
+                + " no puede ser degradado ni despojado del permiso central '"
+                + coreKey
+                + "'.");
+      }
+    }
+  }
+
+  private static Optional<PermissionEntry> findPermissionByKey(
+      List<PermissionEntry> permissions, String resourceActionKey) {
+    if (permissions == null) {
+      return Optional.empty();
+    }
+    String[] parts = resourceActionKey.split(":", 2);
+    return permissions.stream()
+        .filter(
+            p ->
+                p != null
+                    && parts[0].equalsIgnoreCase(trimOrEmpty(p.getResource()))
+                    && parts[1].equalsIgnoreCase(trimOrEmpty(p.getAction())))
+        .findFirst();
+  }
+
+  private static String trimOrEmpty(String value) {
+    return value == null ? "" : value.trim();
+  }
+
+  private void validateCallerOwnsGrantedPermissions(List<PermissionEntry> newPermissions) {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null && auth.getAuthorities() != null && !auth.getAuthorities().isEmpty()) {
       boolean isSuperAdmin =
@@ -539,8 +681,11 @@ public class RoleService {
               callerPermissions.stream()
                   .anyMatch(
                       cp ->
-                          cp.getResource().equalsIgnoreCase(reqPerm.getResource())
-                              && cp.getAction().equalsIgnoreCase(reqPerm.getAction())
+                          cp != null
+                              && trimOrEmpty(cp.getResource())
+                                  .equalsIgnoreCase(trimOrEmpty(reqPerm.getResource()))
+                              && trimOrEmpty(cp.getAction())
+                                  .equalsIgnoreCase(trimOrEmpty(reqPerm.getAction()))
                               && scopeRank(cp.getScope()) >= reqScopeRank);
 
           if (!callerHasPerm) {
@@ -571,8 +716,13 @@ public class RoleService {
   }
 
   private RoleDocument findDocumentById(String id) {
+    if (id == null || id.isBlank()) {
+      throw new ValidationException("Role identifier is required");
+    }
+    String trimmed = id.trim();
     return roleRepository
-        .findById(id)
+        .findById(trimmed)
+        .or(() -> roleRepository.findByCode(normalizeRoleCode(trimmed)))
         .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + id));
   }
 
@@ -580,17 +730,101 @@ public class RoleService {
     if (permissions == null) {
       return List.of();
     }
-    return permissions.stream()
-        .map(
-            permission ->
-                PermissionEntry.builder()
-                    .resource(permission.resource().trim())
-                    .action(permission.action().trim())
-                    .scope(permission.scope())
-                    .accessType(
-                        permission.accessType() != null ? permission.accessType() : AccessType.RBAC)
-                    .build())
-        .toList();
+    List<PermissionEntry> mapped =
+        permissions.stream()
+            .map(
+                permission -> {
+                  if (permission.scope() == null) {
+                    throw new ValidationException("Permission scope is required");
+                  }
+                  String resource = normalizeResource(permission.resource());
+                  return PermissionEntry.builder()
+                      .resource(resource)
+                      .action(normalizeAndValidateAction(resource, permission.action()))
+                      .scope(permission.scope())
+                      .accessType(
+                          permission.accessType() != null
+                              ? permission.accessType()
+                              : AccessType.RBAC)
+                      .build();
+                })
+            .toList();
+    return mergePermissionsKeepingWidestScope(mapped);
+  }
+
+  private List<PermissionEntry> mergePermissionsKeepingWidestScope(List<PermissionEntry> entries) {
+    if (entries == null || entries.isEmpty()) {
+      return List.of();
+    }
+    Map<String, PermissionEntry> merged = new LinkedHashMap<>();
+    for (PermissionEntry entry : entries) {
+      if (entry == null
+          || entry.getResource() == null
+          || entry.getResource().isBlank()
+          || entry.getAction() == null
+          || entry.getAction().isBlank()) {
+        continue;
+      }
+      String resource = entry.getResource().trim().toLowerCase();
+      String action = entry.getAction().trim().toLowerCase();
+      String key = resource + ":" + action;
+
+      PermissionEntry normalizedEntry =
+          PermissionEntry.builder()
+              .resource(resource)
+              .action(action)
+              .scope(entry.getScope() != null ? entry.getScope() : ScopeType.OWN)
+              .accessType(entry.getAccessType() != null ? entry.getAccessType() : AccessType.RBAC)
+              .build();
+
+      merged.merge(
+          key,
+          normalizedEntry,
+          (existing, candidate) ->
+              scopeRank(candidate.getScope()) > scopeRank(existing.getScope())
+                  ? candidate
+                  : existing);
+    }
+    return new ArrayList<>(merged.values());
+  }
+
+  private String normalizeResource(String resource) {
+    if (resource == null || resource.isBlank()) {
+      throw new ValidationException("Permission resource cannot be blank");
+    }
+    return resource.trim().toLowerCase();
+  }
+
+  /**
+   * Validates an action against the canonical catalog: CRUD actions for every resource, plus {@code
+   * login} exclusively for the {@code auth} resource.
+   *
+   * @param normalizedResource resource already normalized by {@link #normalizeResource(String)}
+   */
+  private String normalizeAndValidateAction(String normalizedResource, String action) {
+    if (action == null || action.isBlank()) {
+      throw new ValidationException("Permission action cannot be blank");
+    }
+    String normalized = action.trim().toLowerCase();
+    if (CRUD_ACTIONS.contains(normalized) || isLoginOnAuth(normalizedResource, normalized)) {
+      return normalized;
+    }
+    throw new ValidationException(
+        "Invalid permission action '"
+            + action
+            + "' for resource '"
+            + normalizedResource
+            + "'. Allowed values: "
+            + CRUD_ACTIONS
+            + " (and '"
+            + LOGIN_ACTION
+            + "' only for '"
+            + AUTH_RESOURCE
+            + "')");
+  }
+
+  private static boolean isLoginOnAuth(String normalizedResource, String normalizedAction) {
+    return AUTH_RESOURCE.equals(normalizedResource) && LOGIN_ACTION.equals(normalizedAction);
   }
 
   private RoleResponse toResponse(RoleDocument document) {

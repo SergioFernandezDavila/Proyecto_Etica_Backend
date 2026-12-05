@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inmobiliaria.api_gateway.dto.ApiResponse;
 import com.inmobiliaria.api_gateway.util.JwtUtil;
 import io.jsonwebtoken.Claims;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
@@ -46,92 +50,100 @@ public class AuthenticationFilter
 
   @Override
   public GatewayFilter apply(Config config) {
-    return ((exchange, chain) -> {
+    return (exchange, chain) -> {
+      // Defensa en profundidad: limpiar headers internos/de identidad incluso antes de OPTIONS o
+      // rutas abiertas
+      var sanitizedRequest =
+          exchange.getRequest().mutate().headers(GatewayHeaders::stripUntrustedHeaders).build();
+      exchange = exchange.mutate().request(sanitizedRequest).build();
+
       if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
         return chain.filter(exchange);
       }
+
       String path = exchange.getRequest().getURI().getPath();
-
-      // SEGURIDAD (Mediación completa): eliminar SIEMPRE headers internos que un cliente intente
-      // inyectar
-      var sanitizedRequest =
-          exchange
-              .getRequest()
-              .mutate()
-              .headers(
-                  httpHeaders -> {
-                    httpHeaders.remove("X-Auth-User-Id");
-                    httpHeaders.remove("X-Auth-Roles");
-                    httpHeaders.remove("X-Auth-User-Email");
-                    httpHeaders.remove("X-Auth-User-Name");
-                    httpHeaders.remove("X-Service-Name");
-                    httpHeaders.remove("X-Internal-Call");
-                    httpHeaders.remove("X-User-Id");
-                    httpHeaders.remove("X-User-Role");
-                    httpHeaders.remove("X-User-Name");
-                    httpHeaders.remove("X-Agent-Id");
-                  })
-              .build();
-      exchange = exchange.mutate().request(sanitizedRequest).build();
-
       boolean isSecured =
           OPEN_ENDPOINTS.stream().noneMatch(uri -> path.equals(uri) || path.startsWith(uri + "/"));
 
-      if (isSecured) {
-        if (!exchange.getRequest().getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
+      if (!isSecured) {
+        return chain.filter(exchange);
+      }
+
+      String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+      if (authHeader == null) {
+        return onError(
+            exchange, "Missing Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
+      }
+      if (!authHeader.startsWith("Bearer ")) {
+        return onError(
+            exchange, "Invalid Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
+      }
+      String token = authHeader.substring(7);
+
+      try {
+        jwtUtil.validateToken(token);
+        Claims claims = jwtUtil.getClaims(token);
+
+        // Bloquear tokens de alcance restringido (ej. 2FA_PRE_AUTH o PASSWORD_CHANGE_ONLY)
+        String scope = claims.get("scope", String.class);
+        if (scope != null && !scope.isBlank()) {
           return onError(
-              exchange, "Missing Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
+              exchange,
+              "Token scope is not authorized for this resource",
+              "FORBIDDEN",
+              HttpStatus.FORBIDDEN);
         }
 
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        String userId = claims.getSubject();
+        if (userId == null || userId.isBlank()) {
           return onError(
-              exchange, "Invalid Authorization header", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
+              exchange, "Invalid token subject", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
         }
-        String token = authHeader.substring(7);
 
-        try {
-          jwtUtil.validateToken(token);
-          Claims claims = jwtUtil.getClaims(token);
+        String rolesCsv = extractNormalizedRolesCsv(claims.get("roles"));
+        String email = claims.get("email", String.class);
 
-          // Bloquear tokens de alcance restringido (ej. 2FA_PRE_AUTH o PASSWORD_CHANGE_ONLY)
-          String scope = claims.get("scope", String.class);
-          if (scope != null && !scope.isBlank()) {
-            return onError(
-                exchange,
-                "Token scope is not authorized for this resource",
-                "FORBIDDEN",
-                HttpStatus.FORBIDDEN);
-          }
+        var requestBuilder =
+            exchange
+                .getRequest()
+                .mutate()
+                .header(GatewayHeaders.X_AUTH_USER_ID, userId.trim())
+                .header(GatewayHeaders.X_AUTH_ROLES, rolesCsv);
 
-          Object rolesObj = claims.get("roles");
-          String rolesString = "";
-          if (rolesObj instanceof List<?> rolesList) {
-            rolesString = String.join(",", rolesList.stream().map(Object::toString).toList());
-          }
-
-          String email = claims.get("email", String.class);
-
-          var requestBuilder =
-              exchange
-                  .getRequest()
-                  .mutate()
-                  .header("X-Auth-User-Id", claims.getSubject())
-                  .header("X-Auth-Roles", rolesString);
-
-          if (email != null && !email.isBlank()) {
-            requestBuilder.header("X-Auth-User-Email", email);
-          }
-
-          exchange = exchange.mutate().request(requestBuilder.build()).build();
-        } catch (Exception e) {
-          log.warn("JWT Validation failed: {}", e.getMessage());
-          return onError(
-              exchange, "Invalid or expired token", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
+        if (email != null && !email.isBlank()) {
+          requestBuilder.header(GatewayHeaders.X_AUTH_USER_EMAIL, email.trim());
         }
+
+        exchange = exchange.mutate().request(requestBuilder.build()).build();
+      } catch (Exception e) {
+        log.warn("JWT Validation failed: {}", e.getMessage());
+        return onError(
+            exchange, "Invalid or expired token", "UNAUTHORIZED", HttpStatus.UNAUTHORIZED);
       }
       return chain.filter(exchange);
-    });
+    };
+  }
+
+  static String extractNormalizedRolesCsv(Object rolesClaim) {
+    Stream<String> rawStream;
+    if (rolesClaim instanceof Collection<?> collection) {
+      rawStream = collection.stream().filter(java.util.Objects::nonNull).map(Object::toString);
+    } else if (rolesClaim instanceof String str) {
+      rawStream = Stream.of(str);
+    } else {
+      return "";
+    }
+
+    return rawStream
+        .map(s -> s.replace("[", "").replace("]", ""))
+        .flatMap(s -> Arrays.stream(s.split(",")))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .map(String::toUpperCase)
+        .map(s -> s.startsWith("ROLE_") ? s.substring(5) : s)
+        .filter(s -> !s.isEmpty())
+        .distinct()
+        .collect(Collectors.joining(","));
   }
 
   private Mono<Void> onError(

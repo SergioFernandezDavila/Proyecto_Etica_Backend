@@ -32,10 +32,10 @@ public class FeignConfig {
 
         String userId = request.getHeader("X-Auth-User-Id");
         String roles = request.getHeader("X-Auth-Roles");
-        if (userId != null) {
+        if (userId != null && !requestTemplate.headers().containsKey("X-Auth-User-Id")) {
           requestTemplate.header("X-Auth-User-Id", userId);
         }
-        if (roles != null) {
+        if (roles != null && !requestTemplate.headers().containsKey("X-Auth-Roles")) {
           requestTemplate.header("X-Auth-Roles", roles);
         }
       }

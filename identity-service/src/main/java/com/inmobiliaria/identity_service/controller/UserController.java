@@ -50,21 +50,28 @@ public class UserController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("@perm.has('users', 'read')")
+  @PreAuthorize("@perm.has('users', 'read') or #id == authentication.name")
   public ResponseEntity<ApiResponse<UserResponse>> findById(@PathVariable String id) {
     UserResponse response = userService.findById(id);
     return ResponseEntity.ok(responseFactory.success("User retrieved successfully", response));
   }
 
-  @PutMapping("/{id}/role")
+  @RequestMapping(
+      value = {"/{id}/role", "/{id}/roles"},
+      method = {RequestMethod.PUT, RequestMethod.PATCH})
   @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> assignRole(
-      @PathVariable String id, @Valid @RequestBody AssignRoleRequest request) {
-    UserResponse response = userService.assignRole(id, request);
+      @PathVariable String id,
+      @Valid @RequestBody AssignRoleRequest request,
+      @RequestHeader(value = "X-Role-Sync-Source", required = false) String syncSource) {
+    boolean syncWithUserService = !"user-service".equalsIgnoreCase(syncSource);
+    UserResponse response = userService.assignRole(id, request, syncWithUserService);
     return ResponseEntity.ok(responseFactory.success("Role assigned successfully", response));
   }
 
-  @PutMapping("/{id}")
+  @RequestMapping(
+      value = "/{id}",
+      method = {RequestMethod.PUT, RequestMethod.PATCH})
   @PreAuthorize("@perm.has('users', 'update')")
   public ResponseEntity<ApiResponse<UserResponse>> update(
       @PathVariable String id, @Valid @RequestBody UpdateUserRequest request) {
@@ -73,7 +80,7 @@ public class UserController {
   }
 
   @PutMapping("/{id}/deactivate")
-  @PreAuthorize("@perm.has('users', 'update')")
+  @PreAuthorize("@perm.has('users', 'delete')")
   public ResponseEntity<ApiResponse<UserResponse>> deactivate(@PathVariable String id) {
     UserResponse response = userService.deactivate(id);
     return ResponseEntity.ok(responseFactory.success("User deactivated successfully", response));

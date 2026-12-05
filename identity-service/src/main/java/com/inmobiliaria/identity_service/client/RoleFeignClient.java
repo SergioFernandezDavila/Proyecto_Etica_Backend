@@ -8,16 +8,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@FeignClient(name = "access-control-service", path = "/roles")
+@FeignClient(name = "access-control-service")
 public interface RoleFeignClient {
 
-  @GetMapping("/list")
+  @GetMapping("/roles/list")
   List<ExternalRoleResponse> findByIds(@RequestParam("ids") List<String> ids);
 
-  @GetMapping("/validate")
+  @GetMapping("/roles/validate")
   Boolean validateRoleIds(@RequestParam("ids") List<String> ids);
 
-  @GetMapping("/me/permissions")
+  @GetMapping("/roles/me/permissions")
   List<ExternalPermissionResponse> getPermissionsByRoles(
-      @RequestHeader("X-Auth-Roles") String roles);
+      @RequestHeader("X-Auth-User-Id") String userId,
+      @RequestHeader("X-Auth-Roles") String rolesHeader);
 }

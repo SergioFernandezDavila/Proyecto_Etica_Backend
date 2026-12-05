@@ -11,12 +11,18 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 @FeignClient(name = "user-service")
 public interface UserServiceClient {
 
   @PostMapping("/persons")
   Map<String, Object> createPerson(@RequestBody CreatePersonRequest request);
+
+  @PostMapping("/persons")
+  Map<String, Object> createPersonInternal(
+      @RequestHeader("X-Internal-Call") String internalCall,
+      @RequestBody CreatePersonRequest request);
 
   @PostMapping("/persons/{id}/activity")
   void updateLastActivity(@PathVariable("id") String id);
@@ -27,7 +33,9 @@ public interface UserServiceClient {
 
   @PutMapping("/persons/by-auth/{authUserId}/roles")
   Map<String, Object> updateRolesByAuthUserId(
-      @PathVariable("authUserId") String authUserId, @RequestBody List<String> roleIds);
+      @PathVariable("authUserId") String authUserId,
+      @RequestBody List<String> roleIds,
+      @RequestHeader(value = "X-Role-Sync-Source", required = false) String syncSource);
 
   @GetMapping("/persons/by-auth/{authUserId}")
   Map<String, Object> getPersonByAuthUserId(@PathVariable("authUserId") String authUserId);

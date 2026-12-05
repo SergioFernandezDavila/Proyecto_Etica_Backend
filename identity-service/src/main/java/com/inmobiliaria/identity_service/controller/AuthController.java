@@ -3,14 +3,17 @@ package com.inmobiliaria.identity_service.controller;
 import com.inmobiliaria.identity_service.dto.request.ChangePasswordRequest;
 import com.inmobiliaria.identity_service.dto.request.LoginRequest;
 import com.inmobiliaria.identity_service.dto.request.RefreshTokenRequest;
+import com.inmobiliaria.identity_service.dto.request.RegisterRequest;
 import com.inmobiliaria.identity_service.dto.request.ResendTempPasswordRequest;
 import com.inmobiliaria.identity_service.dto.response.ApiResponse;
 import com.inmobiliaria.identity_service.dto.response.AuthResponse;
 import com.inmobiliaria.identity_service.dto.response.ResponseFactory;
+import com.inmobiliaria.identity_service.dto.response.UserResponse;
 import com.inmobiliaria.identity_service.service.AuthService;
 import com.inmobiliaria.identity_service.service.ReCaptchaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +32,14 @@ public class AuthController {
     reCaptchaService.verify(request.recaptchaToken());
     AuthResponse response = authService.login(request);
     return ResponseEntity.ok(responseFactory.success("Authentication successful", response));
+  }
+
+  @PostMapping("/register")
+  public ResponseEntity<ApiResponse<UserResponse>> register(
+      @Valid @RequestBody RegisterRequest request) {
+    UserResponse response = authService.register(request);
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(responseFactory.created("User registered successfully", response));
   }
 
   @PostMapping("/change-password")

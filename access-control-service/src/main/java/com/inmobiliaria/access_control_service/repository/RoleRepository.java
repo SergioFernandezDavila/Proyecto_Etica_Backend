@@ -14,4 +14,6 @@ public interface RoleRepository extends MongoRepository<RoleDocument, String> {
   boolean existsByName(String name);
 
   List<RoleDocument> findByIdInAndActiveTrue(List<String> ids);
+
+  List<RoleDocument> findByCodeInAndActiveTrue(List<String> codes);
 }

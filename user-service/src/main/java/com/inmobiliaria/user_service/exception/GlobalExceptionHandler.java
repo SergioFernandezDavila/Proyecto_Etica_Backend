@@ -68,10 +68,26 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(feign.FeignException.class)
   public ResponseEntity<ApiResponse<Void>> handleFeignException(feign.FeignException ex) {
-    log.error("Downstream service error: Status {}, Body {}", ex.status(), ex.contentUTF8());
-    HttpStatus status = HttpStatus.valueOf(ex.status() <= 0 ? 500 : ex.status());
-    return ResponseEntity.status(status)
-        .body(responseFactory.error("Error communicating with downstream service"));
+    log.warn("Downstream service returned HTTP {}", ex.status());
+    HttpStatus status = HttpStatus.resolve(ex.status());
+    if (status == null) {
+      status = HttpStatus.BAD_GATEWAY;
+    }
+
+    return switch (status) {
+      case BAD_REQUEST ->
+          ResponseEntity.status(HttpStatus.BAD_REQUEST)
+              .body(responseFactory.error("Downstream service rejected the request"));
+      case NOT_FOUND ->
+          ResponseEntity.status(HttpStatus.NOT_FOUND)
+              .body(responseFactory.notFound("Requested resource"));
+      case CONFLICT ->
+          ResponseEntity.status(HttpStatus.CONFLICT)
+              .body(responseFactory.conflict("Resource already exists", null, "RESOURCE_CONFLICT"));
+      default ->
+          ResponseEntity.status(status)
+              .body(responseFactory.error("Error communicating with downstream service"));
+    };
   }
 
   @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)

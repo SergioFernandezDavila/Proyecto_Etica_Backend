@@ -11,6 +11,16 @@ spring:
           enabled: false
           lower-case-service-id: true
       routes:
+        - id: user-service-create-user
+          uri: lb://USER-SERVICE
+          order: -1
+          predicates:
+            - Path=/api/v1/users
+            - Method=POST
+          filters:
+            - AuthenticationFilter
+            - StripPrefix=2
+
         - id: identity-service
           uri: lb://IDENTITY-SERVICE
           predicates:

@@ -26,7 +26,7 @@ public class IdentityDocumentController {
 
   /** Uploads an identity document for a person. Allowed types: PDF, JPG, PNG. Max size: 10MB. */
   @PostMapping
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT') or #personId == authentication.name")
+  @PreAuthorize("@perm.has('users', 'update') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<IdentityDocument>> uploadDocument(
       @PathVariable("id") String personId,
       @RequestParam("documentType") DocumentType documentType,
@@ -39,7 +39,7 @@ public class IdentityDocumentController {
 
   /** Retrieves all identity documents for a person with temporary access URLs. */
   @GetMapping
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI', 'AGENT') or #personId == authentication.name")
+  @PreAuthorize("@perm.has('users', 'read') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<List<IdentityDocument>>> getDocuments(
       @PathVariable("id") String personId) {
     List<IdentityDocument> documents = service.getDocumentsByPersonId(personId);
@@ -49,7 +49,7 @@ public class IdentityDocumentController {
 
   /** Deletes an identity document. */
   @DeleteMapping("/{documentId}")
-  @PreAuthorize("hasAnyRole('ADMIN', 'OSI') or #personId == authentication.name")
+  @PreAuthorize("@perm.has('users', 'delete') or #personId == authentication.name")
   public ResponseEntity<ApiResponse<Void>> deleteDocument(
       @PathVariable("id") String personId, @PathVariable("documentId") String documentId) {
     service.deleteDocument(personId, documentId);

@@ -13,8 +13,6 @@ import com.inmobiliaria.access_control_service.dto.response.RoleResponse;
 import com.inmobiliaria.access_control_service.service.RoleService;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -94,12 +92,7 @@ public class RoleController {
 
   @GetMapping("/validate")
   public ResponseEntity<ApiResponse<Boolean>> validateRoleIds(@RequestParam List<String> ids) {
-    if (ids == null || ids.isEmpty()) {
-      return ResponseEntity.ok(responseFactory.success("Role validation completed", false));
-    }
-    List<RoleResponse> foundRoles = roleService.findByIds(ids);
-    Set<String> foundIds = foundRoles.stream().map(RoleResponse::id).collect(Collectors.toSet());
-    boolean allValid = foundIds.containsAll(ids);
+    boolean allValid = roleService.areRolesValid(ids);
     return ResponseEntity.ok(responseFactory.success("Role validation completed", allValid));
   }
 
