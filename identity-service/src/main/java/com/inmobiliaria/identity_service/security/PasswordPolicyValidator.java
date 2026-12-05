@@ -166,6 +166,14 @@ public class PasswordPolicyValidator {
   }
 
   public String generateCompliantPassword() {
+    String candidate;
+    do {
+      candidate = generateRandomPassword();
+    } while (isWeakPattern(candidate.toLowerCase()));
+    return candidate;
+  }
+
+  private String generateRandomPassword() {
     String uppers = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     String lowers = "abcdefghijkmnpqrstuvwxyz";
     String digits = "23456789";

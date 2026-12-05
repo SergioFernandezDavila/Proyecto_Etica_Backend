@@ -34,6 +34,12 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, String>> handleGeneric(Exception ex) {
+    // Errores HTTP propios de Spring (404, 405, 415...) conservan su codigo; no son 500 (tolerancia
+    // a errores)
+    if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
+      return ResponseEntity.status(errorResponse.getStatusCode())
+          .body(Map.of("error", "Request error", "message", "La solicitud no pudo ser procesada"));
+    }
     log.error("Unhandled exception in contract-service", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(Map.of("error", "Internal Server Error", "message", "An unexpected error occurred"));
